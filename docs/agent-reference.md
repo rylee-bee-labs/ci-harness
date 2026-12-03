@@ -21,6 +21,8 @@ the consumer.
 
 | Path | Kind | Purpose | Open it? |
 |---|---|---|---|
+| `AGENTS.md` | docs | the agent front door: what the repo is, the CI commands, what needs Rylee's approval, what "done" means | yes, first |
+| `docs/agent-reference.md` | docs | this file: the file map, the template table, secret-scan scope, permissions, visibility, Project Home, contract freshness, telemetry, boundaries | yes, when you need the detail behind `AGENTS.md` |
 | `.github/workflows/reusable-*.yml` | source | the eight templates consumers call via `uses:` (python, node, container-smoke, contract-freshness, uat, secret-scan, project-home, claims-policy) | yes, when changing a template |
 | `.github/workflows/self-smoke.yml` | source | **real execution** of every template against `fixtures/` | yes, with any template change |
 | `.github/workflows/actionlint-selfcheck.yml` | source | static lint of all workflows with checksum-pinned actionlint | rarely |
@@ -126,7 +128,7 @@ call reusable workflows hosted in public repositories**
 An inaccessible private host surfaces as `workflow was not found` at parse time, with zero
 jobs scheduled. So adoption from a **public** repo requires ci-harness to be public; private
 repos can call it either way. Confirm current visibility with
-`gh api repos/rylee-bee-labs/ci-harness --jq .private` — the org move is exactly the kind of
+`gh api repos/rylee-bee-labs/ci-harness --jq .visibility` — the org move is exactly the kind of
 change that invalidates the assumption.
 
 ## Project Home orchestration
