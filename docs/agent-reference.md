@@ -128,7 +128,7 @@ call reusable workflows hosted in public repositories**
 An inaccessible private host surfaces as `workflow was not found` at parse time, with zero
 jobs scheduled. So adoption from a **public** repo requires ci-harness to be public; private
 repos can call it either way. Confirm current visibility with
-`gh api repos/rylee-bee-labs/ci-harness --jq .private` — the org move is exactly the kind of
+`gh api repos/rylee-bee-labs/ci-harness --jq .visibility` — the org move is exactly the kind of
 change that invalidates the assumption.
 
 ## Project Home orchestration
