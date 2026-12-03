@@ -10,10 +10,11 @@ Estate rules: `~/.agents/AGENTS.md` and Play-Nice `contracts/everyone/FLOOR.md`.
 
 No local build. CI is the gate on every push to `main` and every PR: `actionlint-selfcheck`,
 `self-smoke` (really runs each template against `fixtures/`) and `secret-scan-selfcheck`.
-The two commands `actionlint-selfcheck` runs, from the repo root (CI installs actionlint 1.7.12):
+The two commands `actionlint-selfcheck` runs, from the repo root. CI downloads the checksum-pinned
+actionlint 1.7.12 into the repo root and runs it there as `./actionlint`:
 
 ```sh
-actionlint -color
+./actionlint -color
 python3 -I -m unittest discover -s tests -p 'test_workflow_contracts.py' -v
 ```
 
