@@ -312,7 +312,9 @@ jobs:
           case "$(uname -m)" in
             aarch64|arm64) arch="arm64" ;;
           esac
-          curl -sSL --retry 3 -o "$RUNNER_TEMP/conftest.tar.gz" \
+          # Each try stops at 60 s and curl tries 3 more times: with no time limit, a stalled
+          # download held this job until its own timeout ended it.
+          curl -fsSL --max-time 60 --retry 3 --retry-all-errors -o "$RUNNER_TEMP/conftest.tar.gz" \
             "https://github.com/open-policy-agent/conftest/releases/download/v${CONFTEST_VER}/conftest_${CONFTEST_VER}_Linux_${arch}.tar.gz"
           tar -C "$RUNNER_TEMP" -xzf "$RUNNER_TEMP/conftest.tar.gz" conftest
           # Into the runner's own temp dir, on the PATH of the later steps: no sudo. On a self-hosted runner without
