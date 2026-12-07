@@ -25,8 +25,13 @@ upstream tag on the pin date (never copied blindly from an older workflow).
 
 | Binary | Version | sha256 | Used in | Verified |
 |---|---|---|---|---|
-| [open-policy-agent/conftest](https://github.com/open-policy-agent/conftest) (linux tarball) | 0.69.0 | (release checksum not separately pinned — see note) | reusable-claims-policy.yml | version matches homelab's `tools/toolbox/versions.json`, which CI already pins; **TODO: pin the tarball sha256** |
+| [open-policy-agent/conftest](https://github.com/open-policy-agent/conftest) (linux tarball) | 0.69.0 | `96fc2fbf11f0afde51256647127e6f00a64ce839a4d9a0a1aef2426c0e6f4b3f` (Linux_x86_64), `3b9c35223fe35f9988e153cdffb0144f911201306c746758b73be82831c543d9` (Linux_arm64) | reusable-claims-policy.yml | the release's own `checksums.txt`, read 2026-12-07; the version matches homelab's `tools/toolbox/versions.json`, which CI already pins |
 | [rhysd/actionlint](https://github.com/rhysd/actionlint) (linux_amd64 tarball) | 1.7.12 | `8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8` | actionlint-selfcheck.yml | official `checksums.txt` + release-API `digest` + independent re-download 2026-09-21 (first selfcheck run FAILED the gate on a transcription error — mechanism proven) |
+
+The gitleaks and conftest tarballs are kept in the runner's tool cache
+(`<runner.tool_cache>/<tool>/<version>/`), so a job on a runner that already has the
+verified tarball does not download it again. The sha256 above is checked on every use,
+cached or downloaded: the cache saves a download, never a verification.
 
 ## Toolchain & base-image pins
 

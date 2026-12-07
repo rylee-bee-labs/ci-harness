@@ -7,10 +7,13 @@ everywhere else.
 """
 import hashlib
 import json
+import os
+import platform
 import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import textwrap
 import threading
@@ -141,6 +144,164 @@ class ToolDownloadsAreBoundedTest(unittest.TestCase):
                     self.assertRegex(command, r"--retry [1-9]", f"{path.name}: a download that never tries again")
                     self.assertIn("--retry-all-errors", command, f"{path.name}: a reset connection is not tried again")
         self.assertLessEqual(self.DOWNLOADERS, seen, "a tool download this test guards was not found")
+
+
+class ToolCacheTest(unittest.TestCase):
+    """The gitleaks and conftest tarballs live in the runner's tool cache (agent-platform#1797).
+
+    A release download that trickled (1 to 2 MB in 60 s) failed 14 CI runs on
+    2026-12-07: 11 secret scans and 3 claims checks never ran. The verified tarball is now
+    kept per runner, so one slow download costs one run, not fourteen. The sha256 is checked on
+    every use, so the cache saves a download, never a verification.
+    """
+
+    def setUp(self) -> None:
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.root = Path(d.name)
+        self.tmp = self.root / "tmp"       # RUNNER_TEMP
+        self.tool = self.root / "tool"     # RUNNER_TOOL_CACHE
+        self.bin = self.root / "bin"
+        for path in (self.tmp, self.tool, self.bin):
+            path.mkdir()
+        self.curl_log = self.root / "curl.log"
+        self.fixture = self.root / "fixture.tar.gz"
+
+    def make_curl_stub(self) -> None:
+        """A curl that copies the fixture instead of downloading it, and records that it ran."""
+        stub = self.bin / "curl"
+        stub.write_text(
+            "#!/bin/bash\n"
+            'out=""; while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift 2;; *) shift;; esac; done\n'
+            f'cp "{self.fixture}" "$out"\n'
+            f'echo called >> "{self.curl_log}"\n'
+        )
+        stub.chmod(0o755)
+
+    def make_fixture(self, member: str) -> str:
+        """A tarball holding a stub executable named `member` (what the real tarballs hold)."""
+        payload = self.root / "payload"
+        payload.mkdir(exist_ok=True)
+        script = payload / member
+        script.write_text("#!/bin/bash\necho 'stub 0.0.0'\n")
+        script.chmod(0o755)
+        with tarfile.open(self.fixture, "w:gz") as tar:
+            tar.add(script, arcname=member)
+        return hashlib.sha256(self.fixture.read_bytes()).hexdigest()
+
+    def run_step(self, script: str, env: dict[str, str], cwd: Path | None = None) -> subprocess.CompletedProcess:
+        full = {"PATH": f"{self.bin}:/usr/bin:/bin", "HOME": str(self.root),
+                "RUNNER_TEMP": str(self.tmp), "RUNNER_TOOL_CACHE": str(self.tool),
+                "GITHUB_PATH": str(self.root / "github_path"), **env}
+        return subprocess.run(["bash", "-e", "-c", script], env=full, capture_output=True, text=True, cwd=cwd)
+
+    def downloads(self) -> int:
+        return len(self.curl_log.read_text().splitlines()) if self.curl_log.exists() else 0
+
+    def arch(self) -> str:
+        return "arm64" if platform.machine() in ("aarch64", "arm64") else "x86_64"
+
+    def test_gitleaks_downloads_once_then_uses_the_cache(self) -> None:
+        script = step_script(read("reusable-secret-scan.yml"), "gitleaks (CLI, pinned)")
+        digest = self.make_fixture("gitleaks")
+        self.make_curl_stub()
+        work = self.root / "work"
+        work.mkdir()
+        git(work, "init", "-q", "-b", "main")
+        (work / "file").write_text("x\n")
+        git(work, "add", "file")
+        git(work, "commit", "-qm", "file")
+        env = {"GITLEAKS_VERSION": "8.30.1", "GITLEAKS_SHA256": digest, "EVENT_NAME": "push",
+               "PR_BASE_SHA": "", "PR_HEAD_SHA": ""}
+        cached = self.tool / "gitleaks" / "8.30.1" / "gitleaks_8.30.1_linux_x64.tar.gz"
+
+        first = self.run_step(script, env, cwd=work)
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        self.assertIn("gitleaks 8.30.1: downloaded", first.stdout)
+        self.assertEqual(self.downloads(), 1)
+        self.assertTrue(cached.exists())
+
+        second = self.run_step(script, env, cwd=work)
+        self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
+        self.assertIn("gitleaks 8.30.1: cache hit", second.stdout)
+        self.assertEqual(self.downloads(), 1, "a cache hit must not download again")
+
+        cached.write_bytes(b"corrupt")
+        third = self.run_step(script, env, cwd=work)
+        self.assertEqual(third.returncode, 0, third.stdout + third.stderr)
+        self.assertIn("gitleaks 8.30.1: downloaded", third.stdout)
+        self.assertEqual(self.downloads(), 2, "a corrupt cached file must be downloaded again")
+        self.assertEqual(hashlib.sha256(cached.read_bytes()).hexdigest(), digest)
+
+    def test_conftest_downloads_once_then_uses_the_cache(self) -> None:
+        script = step_script(read("reusable-claims-policy.yml"), "Install conftest and jq")
+        digest = self.make_fixture("conftest")
+        self.make_curl_stub()
+        env = {"CONFTEST_VER": "0.69.0", "CONFTEST_SHA256_X86_64": digest,
+               "CONFTEST_SHA256_ARM64": digest}
+        cached = self.tool / "conftest" / "0.69.0" / f"conftest_0.69.0_Linux_{self.arch()}.tar.gz"
+
+        first = self.run_step(script, env)
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        self.assertIn("conftest 0.69.0: downloaded", first.stdout)
+        self.assertEqual(self.downloads(), 1)
+        self.assertTrue(cached.exists())
+
+        second = self.run_step(script, env)
+        self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
+        self.assertIn("conftest 0.69.0: cache hit", second.stdout)
+        self.assertEqual(self.downloads(), 1, "a cache hit must not download again")
+
+        cached.write_bytes(b"corrupt")
+        third = self.run_step(script, env)
+        self.assertEqual(third.returncode, 0, third.stdout + third.stderr)
+        self.assertIn("conftest 0.69.0: downloaded", third.stdout)
+        self.assertEqual(self.downloads(), 2, "a corrupt cached file must be downloaded again")
+        self.assertEqual(hashlib.sha256(cached.read_bytes()).hexdigest(), digest)
+
+    def test_a_cache_that_cannot_be_written_still_lets_the_job_run(self) -> None:
+        # A read-only tool cache holding a bad tarball: clearing it fails, the download and the sum check still run,
+        # and the job goes on with a warning instead of stopping.
+        if os.geteuid() == 0:
+            self.skipTest("root ignores directory permissions")
+        script = step_script(read("reusable-claims-policy.yml"), "Install conftest and jq")
+        digest = self.make_fixture("conftest")
+        self.make_curl_stub()
+        cache = self.tool / "conftest" / "0.69.0"
+        cache.mkdir(parents=True)
+        (cache / f"conftest_0.69.0_Linux_{self.arch()}.tar.gz").write_bytes(b"corrupt")
+        cache.chmod(0o555)
+        self.addCleanup(cache.chmod, 0o755)
+        env = {"CONFTEST_VER": "0.69.0", "CONFTEST_SHA256_X86_64": digest, "CONFTEST_SHA256_ARM64": digest}
+        run = self.run_step(script, env)
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertIn("conftest 0.69.0: downloaded", run.stdout)
+        self.assertIn("could not write the tool cache", run.stdout + run.stderr)
+        self.assertEqual(self.downloads(), 1)
+
+    def test_a_cached_file_is_never_trusted_without_its_sha256(self) -> None:
+        # A cache that only checked the file's presence would run whatever is in it. The sum is
+        # checked on every use, so a corrupt file is refetched instead of used.
+        for name, step in (("reusable-secret-scan.yml", "gitleaks (CLI, pinned)"),
+                           ("reusable-claims-policy.yml", "Install conftest and jq")):
+            with self.subTest(file=name):
+                script = step_script(read(name), step)
+                self.assertIn("sha256sum -c -", script, name)
+                self.assertIn("cache hit", script, name)
+                self.assertIn("downloaded", script, name)
+                self.assertIn('${RUNNER_TOOL_CACHE:-$RUNNER_TEMP}', script, name)
+
+    def test_the_pinned_sums_are_the_ones_in_the_pin_table(self) -> None:
+        claims = read("reusable-claims-policy.yml")
+        table = (WF.parent.parent / "pins" / "ACTIONS.md").read_text()
+        sums = re.findall(r"CONFTEST_SHA256_(?:X86_64|ARM64): \"?(\w+)", claims)
+        self.assertEqual(len(sums), 2, "the claims template must pin both conftest sums (x86_64 and arm64)")
+        for digest in sums:
+            self.assertRegex(digest, r"^[0-9a-f]{64}$", "a conftest sum is not 64 hex characters")
+            self.assertIn(digest, table, "the conftest sum in the template is not in pins/ACTIONS.md")
+        gitleaks = read("reusable-secret-scan.yml")
+        digest = re.search(r"GITLEAKS_SHA256: (\w+)", gitleaks).group(1)
+        self.assertIn(digest, table, "the gitleaks sum in the template is not in pins/ACTIONS.md")
 
 
 class ContractFreshnessGraceTest(unittest.TestCase):
