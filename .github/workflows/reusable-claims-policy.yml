@@ -303,6 +303,8 @@ jobs:
         shell: bash
         env:
           CONFTEST_VER: "0.69.0"
+          CONFTEST_SHA256_X86_64: "96fc2fbf11f0afde51256647127e6f00a64ce839a4d9a0a1aef2426c0e6f4b3f"
+          CONFTEST_SHA256_ARM64: "3b9c35223fe35f9988e153cdffb0144f911201306c746758b73be82831c543d9"
         run: |
           set -euo pipefail
           # conftest is a single Go binary; version pinned in pins/ACTIONS.md.
@@ -312,11 +314,39 @@ jobs:
           case "$(uname -m)" in
             aarch64|arm64) arch="arm64" ;;
           esac
-          # Each try stops at 60 s and curl tries 3 more times: with no time limit, a stalled
-          # download held this job until its own timeout ended it.
-          curl -fsSL --max-time 60 --retry 3 --retry-all-errors -o "$RUNNER_TEMP/conftest.tar.gz" \
-            "https://github.com/open-policy-agent/conftest/releases/download/v${CONFTEST_VER}/conftest_${CONFTEST_VER}_Linux_${arch}.tar.gz"
-          tar -C "$RUNNER_TEMP" -xzf "$RUNNER_TEMP/conftest.tar.gz" conftest
+          case "$arch" in
+            x86_64) sha256="$CONFTEST_SHA256_X86_64" ;;
+            arm64) sha256="$CONFTEST_SHA256_ARM64" ;;
+            *) echo "ERROR: unsupported architecture '$arch'" >&2; exit 1 ;;
+          esac
+          tarball="conftest_${CONFTEST_VER}_Linux_${arch}.tar.gz"
+          # The verified tarball is kept in the runner's tool cache, so the next job on this
+          # runner does not download it again. A release download that trickled (1 to 2 MB in
+          # 60 s) failed 14 runs on 2026-12-07 (agent-platform#1797); with the cache
+          # that is one slow run, not fourteen. The sha256 is checked on every use, so a cached
+          # file is never trusted unverified.
+          cache="${RUNNER_TOOL_CACHE:-$RUNNER_TEMP}/conftest/$CONFTEST_VER"
+          cached="$cache/$tarball"
+          if [ -f "$cached" ] && echo "$sha256  $cached" | sha256sum -c - >/dev/null 2>&1; then
+            src="$cached"
+            echo "conftest $CONFTEST_VER: cache hit"
+          else
+            rm -f "$cached"
+            # Each try stops at 60 s and curl tries 3 more times: with no time limit, a stalled
+            # download held this job until its own timeout ended it.
+            curl -fsSL --max-time 60 --retry 3 --retry-all-errors -o "$RUNNER_TEMP/conftest.tar.gz" \
+              "https://github.com/open-policy-agent/conftest/releases/download/v${CONFTEST_VER}/${tarball}"
+            echo "$sha256  $RUNNER_TEMP/conftest.tar.gz" | sha256sum -c -
+            src="$RUNNER_TEMP/conftest.tar.gz"
+            echo "conftest $CONFTEST_VER: downloaded"
+            # Copied aside and moved in whole, so a reader never sees half a file. A cache that
+            # cannot be written is not a reason to fail the job.
+            if ! { mkdir -p "$cache" && cp "$src" "$cache/.tmp.$$" && mv -f "$cache/.tmp.$$" "$cached"; }; then
+              echo "::warning::conftest $CONFTEST_VER: could not write the tool cache at $cache; this run still works"
+              rm -f "$cache/.tmp.$$" 2>/dev/null || true
+            fi
+          fi
+          tar -C "$RUNNER_TEMP" -xzf "$src" conftest
           # Into the runner's own temp dir, on the PATH of the later steps: no sudo. On a self-hosted runner without
           # root (the estate's Bazzite runners) `sudo install ... /usr/local/bin` failed, the canary then "denied a
           # known-good input", and the check went red on every PR for a reason that had nothing to do with the PR
