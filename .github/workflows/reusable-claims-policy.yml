@@ -331,7 +331,7 @@ jobs:
             src="$cached"
             echo "conftest $CONFTEST_VER: cache hit"
           else
-            rm -f "$cached"
+            rm -f "$cached" 2>/dev/null || true
             # Each try stops at 60 s and curl tries 3 more times: with no time limit, a stalled
             # download held this job until its own timeout ended it.
             curl -fsSL --max-time 60 --retry 3 --retry-all-errors -o "$RUNNER_TEMP/conftest.tar.gz" \

@@ -7,6 +7,7 @@ everywhere else.
 """
 import hashlib
 import json
+import os
 import platform
 import re
 import shutil
@@ -258,6 +259,26 @@ class ToolCacheTest(unittest.TestCase):
         self.assertEqual(self.downloads(), 2, "a corrupt cached file must be downloaded again")
         self.assertEqual(hashlib.sha256(cached.read_bytes()).hexdigest(), digest)
 
+    def test_a_cache_that_cannot_be_written_still_lets_the_job_run(self) -> None:
+        # A read-only tool cache holding a bad tarball: clearing it fails, the download and the sum check still run,
+        # and the job goes on with a warning instead of stopping.
+        if os.geteuid() == 0:
+            self.skipTest("root ignores directory permissions")
+        script = step_script(read("reusable-claims-policy.yml"), "Install conftest and jq")
+        digest = self.make_fixture("conftest")
+        self.make_curl_stub()
+        cache = self.tool / "conftest" / "0.69.0"
+        cache.mkdir(parents=True)
+        (cache / f"conftest_0.69.0_Linux_{self.arch()}.tar.gz").write_bytes(b"corrupt")
+        cache.chmod(0o555)
+        self.addCleanup(cache.chmod, 0o755)
+        env = {"CONFTEST_VER": "0.69.0", "CONFTEST_SHA256_X86_64": digest, "CONFTEST_SHA256_ARM64": digest}
+        run = self.run_step(script, env)
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertIn("conftest 0.69.0: downloaded", run.stdout)
+        self.assertIn("could not write the tool cache", run.stdout + run.stderr)
+        self.assertEqual(self.downloads(), 1)
+
     def test_a_cached_file_is_never_trusted_without_its_sha256(self) -> None:
         # A cache that only checked the file's presence would run whatever is in it. The sum is
         # checked on every use, so a corrupt file is refetched instead of used.
@@ -273,7 +294,9 @@ class ToolCacheTest(unittest.TestCase):
     def test_the_pinned_sums_are_the_ones_in_the_pin_table(self) -> None:
         claims = read("reusable-claims-policy.yml")
         table = (WF.parent.parent / "pins" / "ACTIONS.md").read_text()
-        for digest in re.findall(r"CONFTEST_SHA256_(?:X86_64|ARM64): \"?(\w+)", claims):
+        sums = re.findall(r"CONFTEST_SHA256_(?:X86_64|ARM64): \"?(\w+)", claims)
+        self.assertEqual(len(sums), 2, "the claims template must pin both conftest sums (x86_64 and arm64)")
+        for digest in sums:
             self.assertRegex(digest, r"^[0-9a-f]{64}$", "a conftest sum is not 64 hex characters")
             self.assertIn(digest, table, "the conftest sum in the template is not in pins/ACTIONS.md")
         gitleaks = read("reusable-secret-scan.yml")
