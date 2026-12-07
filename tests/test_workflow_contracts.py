@@ -114,6 +114,35 @@ class EveryJobIsBoundedTest(unittest.TestCase):
                     )
 
 
+class ToolDownloadsAreBoundedTest(unittest.TestCase):
+    """Every tool a workflow downloads from a release stops a stalled try and tries again.
+
+    A download with no --max-time sat on a stalled transfer until the job's own limit ended it,
+    and one with no --retry turned a single slow try (curl exit 28) into a red check. So every
+    curl of a `releases/download/` URL carries --max-time, --retry and --retry-all-errors (a reset
+    connection is tried again too). The checksum check after each download is unchanged.
+    """
+
+    DOWNLOADERS = {"actionlint-selfcheck.yml", "reusable-claims-policy.yml", "reusable-secret-scan.yml"}
+
+    @staticmethod
+    def downloads(text: str) -> list:
+        joined = re.sub(r"\\\n\s*", " ", text)  # one shell command per line
+        return [line.strip() for line in joined.splitlines()
+                if re.search(r"\bcurl\b", line) and "releases/download/" in line]
+
+    def test_every_release_download_has_a_time_limit_and_retries(self) -> None:
+        seen = set()
+        for path in sorted(WF.glob("*.yml")):
+            for command in self.downloads(path.read_text()):
+                seen.add(path.name)
+                with self.subTest(file=path.name, command=command[:90]):
+                    self.assertRegex(command, r"--max-time \d+", f"{path.name}: a download with no time limit")
+                    self.assertRegex(command, r"--retry [1-9]", f"{path.name}: a download that never tries again")
+                    self.assertIn("--retry-all-errors", command, f"{path.name}: a reset connection is not tried again")
+        self.assertLessEqual(self.DOWNLOADERS, seen, "a tool download this test guards was not found")
+
+
 class ContractFreshnessGraceTest(unittest.TestCase):
     template = read("reusable-contract-freshness.yml")
     smoke = (WF / "self-smoke.yml").read_text()
