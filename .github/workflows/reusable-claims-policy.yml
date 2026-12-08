@@ -423,6 +423,16 @@ jobs:
                 echo "ERROR: event payload has no .pull_request — cannot check the body" >&2
                 exit 1
               fi
+              # A Dependabot PR's body is GitHub's own text: the upstream release notes and changelogs it copies
+              # in, such as httpx's "at most 1024 bytes of path" (project-home#883). Nobody here wrote it or claims
+              # it, so there is nothing to judge. The author comes from the event payload, which a body edit cannot
+              # change, and must be GitHub's Dependabot app exactly (login and type): every other author is judged
+              # as before, our own agents' bot account included.
+              author="$(jq -r '"\(.pull_request.user.login // "")|\(.pull_request.user.type // "")"' "$GITHUB_EVENT_PATH")"
+              if [[ "$author" == "dependabot[bot]|Bot" ]]; then
+                echo "::notice::PR #$(jq -r '.pull_request.number // "?"' "$GITHUB_EVENT_PATH") is Dependabot's: its body is GitHub's copy of upstream release notes, not a claim made here, so the gate has nothing to judge."
+                exit 0
+              fi
               # Judge the body as it reads NOW. The event payload is frozen when the event fires:
               # an edited body fires no `pull_request` event, and "re-run failed jobs" replays the
               # original payload, so a gate that reads only the payload judges the old text until

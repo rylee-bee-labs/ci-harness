@@ -1212,7 +1212,7 @@ class ClaimsTemplateTest(unittest.TestCase):
     # ---- #61: judge the PR body as it is now, not as the event captured it ----
 
     def run_gate(self, payload_body: str | None, api: tuple[int, str] | None, *, real_conftest: bool = False,
-                 event: str = "pull_request") -> tuple[subprocess.CompletedProcess, Path]:
+                 event: str = "pull_request", user: dict | None = None) -> tuple[subprocess.CompletedProcess, Path]:
         """Run the `Honest claims gate` step. `api` is the (status, body) the PR endpoint answers, or None for
         an endpoint nobody listens on. Returns the process and the file the policy was fed (stand-in only)."""
         script = step_script(self.template, "Honest claims gate")
@@ -1225,6 +1225,8 @@ class ClaimsTemplateTest(unittest.TestCase):
         (root / "bin" / "conftest").write_text(f'#!/bin/bash\ncat > "{fed}"\nexit 0\n')
         (root / "bin" / "conftest").chmod(0o755)
         payload = {"pull_request": {"number": 7}}
+        if user is not None:
+            payload["pull_request"]["user"] = user
         if payload_body is not None:
             payload["pull_request"]["body"] = payload_body
         (root / "event.json").write_text(json.dumps(payload))
@@ -1294,6 +1296,29 @@ class ClaimsTemplateTest(unittest.TestCase):
                 self.assertEqual(self.fed_text(fed), "30 tests pass")
                 self.assertIn("::warning::", run.stdout + run.stderr)
                 self.assertIn("pull-requests: read", run.stdout + run.stderr)
+
+    # ---- a Dependabot PR's body is GitHub's copy of upstream release notes, not a claim made here ----
+
+    UPSTREAM = "<details><blockquote><li>with at most 1024 bytes of path</li></blockquote></details>"
+
+    def test_a_dependabot_body_is_not_judged(self) -> None:
+        """project-home#883: httpx's release notes said "1024 bytes", and the gate read it as our claim."""
+        run, fed = self.run_gate(self.UPSTREAM, (200, json.dumps({"body": self.UPSTREAM})),
+                                 user={"login": "dependabot[bot]", "type": "Bot"})
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertFalse(fed.exists(), "a Dependabot body must not reach the policy")
+        self.assertEqual(self.calls, [], "nothing to judge, so nothing to read")
+        self.assertIn("::notice::PR #7 is Dependabot's", run.stdout)
+
+    def test_every_other_author_is_still_judged(self) -> None:
+        """Only GitHub's Dependabot app, by login AND type: our agents' bot and look-alike names are judged."""
+        for user in ({"login": "rylee-bee-agents[bot]", "type": "Bot"}, {"login": "dependabot[bot]", "type": "User"},
+                     {"login": "dependabot", "type": "User"}, {"login": "Rylee-Bee", "type": "User"}, None):
+            with self.subTest(user=user):
+                run, fed = self.run_gate(self.UPSTREAM, (200, json.dumps({"body": self.UPSTREAM})), user=user)
+                self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+                self.assertEqual(self.fed_text(fed), self.UPSTREAM)
+                self.assertNotIn("Dependabot's", run.stdout)
 
     def test_payload_without_pull_request_still_fails_closed(self) -> None:
         script = step_script(self.template, "Honest claims gate")
