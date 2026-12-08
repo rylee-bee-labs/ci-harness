@@ -41,6 +41,22 @@ $ pytest tests/ -q
   The backslash swallows the line after it, so `$ pytest \` followed straight
   away by `30 passed` has a command and no output.
 
+## A merge commit is judged again on push
+
+On a push to `main` the gate reads the commit message, not the PR body. Our
+repos squash-merge with the default message, which is the PR title and then
+every commit message in the PR, so a count or a pass or fail result in any one
+of those commits is judged with no PR body beside it. The PR's own run can be
+green and `main` red a minute later: on 2026-12-08 studio's ee84780 and
+ci-harness's 78ed1b0 both went red this way, each on a sentence in a commit
+message whose evidence sat only in the PR body.
+
+Put the evidence in the PR body, and keep commit messages to what changed and
+why. A commit message that does state a count or a result carries its own `$ `
+command and output. A red `main` from a message cannot be re-run green, as the
+message is fixed once merged; the next merge to `main` judges its own message
+and clears it.
+
 ## After you edit a PR body: re-run the gate
 
 When the job's token may read pull requests (the calling job grants
