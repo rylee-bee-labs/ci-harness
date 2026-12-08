@@ -6,6 +6,14 @@ policy is `policy/claims.rego`; `scripts/verify-claim.sh` is the same rule for
 the commit-msg hook, and `tests/test_claim_policy_drift.py` keeps the two in
 agreement.
 
+## Dependabot's PRs are not judged
+
+A Dependabot PR's body is GitHub's own text: the upstream release notes and changelogs it copies in. Nobody here
+wrote or claims it, so the gate says so in a notice and passes it without judging (project-home#883 failed on
+httpx's "at most 1024 bytes of path"). The author is read from the event payload and must be GitHub's
+Dependabot app exactly (login `dependabot[bot]`, type `Bot`); every other author, our agents' bot account
+included, is judged as before.
+
 ## What counts as evidence
 
 ```
