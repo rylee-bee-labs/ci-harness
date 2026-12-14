@@ -476,6 +476,10 @@ jobs:
         if: ${{ inputs.skip-reason == '' }}
         env:
           PYTEST_WORKERS: ${{ inputs.pytest-workers }}
+          # One BLAS thread per test process: the workers and the runners are the parallelism. OpenBLAS
+          # threads any dot over 10,000 numbers, and on a shared host that cost ~5 ms a dot instead of
+          # ~2 us, spun 16 threads per process and pushed the load to 58 on 16 cores (studio#1247).
+          OPENBLAS_NUM_THREADS: "1"
           JUNIT_XML: ${{ runner.temp }}/pytest-junit.xml
           TOOL_CACHE: ${{ runner.tool_cache }}
         run: |
