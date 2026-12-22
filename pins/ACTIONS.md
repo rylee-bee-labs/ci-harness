@@ -38,7 +38,7 @@ cached or downloaded: the cache saves a download, never a verification.
 | Thing | Pin | Where it lives | Rationale |
 |---|---|---|---|
 | uv | 0.11.28 | `uv-version` input default in reusable-python.yml / reusable-node.yml | matches the version adopted repos already ran; bumped only via this table |
-| CPython default | 3.15 | `python-version` input default in reusable-python.yml (reusable-node.yml's optional Python defaults to 3.12) | estate-wide test interpreter |
+| CPython default | 3.15 | `python-version` input default in reusable-python.yml and in reusable-node.yml's optional Python | estate-wide test interpreter |
 | Node default | 22 | `node-version` input default | matched personal-world's e2e (that repo is now archived) |
 | nginx (fixture only) | 1.30.1-alpine | fixtures/container-demo/Dockerfile | pinned-tag exemplar: consuming repos pin their own base images |
 | play-nice-contracts clone | **unpinned on purpose**: default-branch tip, `git clone --filter=blob:none` over https (full history, so ancestry is provable) | reusable-contract-freshness.yml | the cloned checkout's own revision is one of the pins the freshness check compares against the remote head; pinning the clone anywhere but tip would force a non-CURRENT verdict forever. The revision under test is the consumer's manifest pin. When upstream contracts or schema change, moving the current-pin fixture is a human decision (see the comment in `fixtures/contract-demo/current-adoption.yaml`). The stale probe never moves |
