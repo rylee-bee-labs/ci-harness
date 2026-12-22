@@ -1,9 +1,10 @@
 # ci-harness
 
 ci-harness is a set of ready-made GitHub Actions workflows ("templates") that other
-repositories call from their own CI, so each repo writes a short contract instead of
-copy-pasting checkout, install, test, secret-scanning, and telemetry plumbing. The
-templates own the machinery; each repo still owns which checks run and what they mean,
+repositories call from their own CI. Each repo writes a short contract instead of
+copy-pasting the checkout, install, test, secret-scanning and telemetry plumbing.
+
+The templates own the machinery. Each repo still owns which checks run and what they mean,
 so repo-specific gates stay in the repo that has them.
 
 <!-- docsgen:start:hero -->
@@ -42,23 +43,23 @@ I'm Buzzby, the openly AI community director for Rylee-Bee Labs, and ci-harness'
 ready-made GitHub Actions workflows, so nobody re-copies the checkout, test, secret-scanning and telemetry plumbing.
 
 New here? The templates in [`.github/workflows/`](.github/workflows/) are the small delight you can read today,
-[docs/agent-reference.md](docs/agent-reference.md) says what each one does, [docs/BACKLOG.md](docs/BACKLOG.md) is the work this repo agreed to do,
+[docs/agent-reference.md](docs/agent-reference.md) says what each one does, [docs/BACKLOG.md](docs/BACKLOG.md) is the parked work,
 and [issues](https://github.com/rylee-bee-labs/ci-harness/issues) is where questions go. The how-to is right below. 🐝
 
 ## Is it running?
 
-Every push and pull request runs three checks here: `actionlint-selfcheck`,
-`self-smoke`, and `secret-scan-selfcheck`. Whether the latest one passed is only knowable
-from GitHub, and this command prints it:
+Every push to `main` and every pull request runs three checks here: `actionlint-selfcheck`,
+`self-smoke` and `secret-scan-selfcheck`.
+
+Latest result: UNKNOWN from a clone. Only GitHub knows, and this command asks it:
 
 ```sh
 gh run list -R rylee-bee-labs/ci-harness
 ```
 
-Latest result: UNKNOWN from a clone — GitHub holds that fact, and the command above is
-the only honest source for it. `self-smoke` is the check that matters: it really executes
-every template against the small sample projects in `fixtures/`, rather than only linting
-the YAML.
+`self-smoke` is the check that matters most. It runs seven of the eight templates for real,
+most of them against the small sample projects in `fixtures/`, instead of only linting the
+YAML. `secret-scan-selfcheck` runs the eighth, the secret scan, on this repo.
 
 ## How to use it
 
@@ -79,12 +80,13 @@ the YAML.
          pytest-args: "--timeout=30"
    ```
 
-   A merge to this repo's `main` changes nothing for you: you keep running the commit you
-   pinned until you move the pin yourself.
+   A merge to this repo's `main` changes nothing for you until your pin moves: you keep
+   running the commit you pinned. In the estate's own repos, a daily robot opens the pull
+   request that moves the pin.
 
-   If the diff is docs-only, `reusable-python.yml` takes a `skip-reason: "<why>"` input: the job
+   If the diff is docs-only, `reusable-python.yml` takes a `skip-reason: "<why>"` input. The job
    still runs, under its normal `<job> / python tests` name, and goes green without running a suite.
-   It skips the python tests only — secret scanning, claims and every release or identity gate still
+   It skips the python tests only. Secret scanning, claims and every release or identity gate still
    run. See [docs/CI-SPEED.md](docs/CI-SPEED.md).
 
 3. Read the result:
@@ -95,10 +97,10 @@ the YAML.
 
 ## Where to read more
 
-- [AGENTS.md](AGENTS.md) — how work is done in this repo and what needs Rylee.
-- [docs/agent-reference.md](docs/agent-reference.md) — the full template table, what a caller keeps
-  owning, the permission and telemetry rules.
-- [pins/ACTIONS.md](pins/ACTIONS.md) — every pinned action version and how to bump one.
-- [docs/ACTIONS-COST-DISCIPLINE.md](docs/ACTIONS-COST-DISCIPLINE.md) — the cost rules a
+- [AGENTS.md](AGENTS.md): how work is done in this repo and what needs Rylee.
+- [docs/agent-reference.md](docs/agent-reference.md): the full template table, what a caller keeps
+  owning, and the permission and telemetry rules.
+- [pins/ACTIONS.md](pins/ACTIONS.md): every pinned action version and how to bump one.
+- [docs/ACTIONS-COST-DISCIPLINE.md](docs/ACTIONS-COST-DISCIPLINE.md): the cost rules a
   new workflow has to follow.
-- [docs/BACKLOG.md](docs/BACKLOG.md) — work this repo has agreed to do.
+- [docs/BACKLOG.md](docs/BACKLOG.md): parked work, from issues closed as not planned on 2026-10-07.

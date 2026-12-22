@@ -8,15 +8,15 @@
   so a branch rule that requires the python check would never see it and the PR would be blocked.
   project-home#297 ran 1,764 backend tests for a docs-only PR. With `skip-reason` the job still runs, under
   its normal name, and goes green in seconds.
-- **What it does.** Preflight and checkout run; every step after checkout is skipped (uv, the sync, the
-  testmon cache, pytest, the junit artifact and its summary, the post-test gates, the telemetry pair). One
+- **What it does.** Preflight and checkout run. Every step after checkout is skipped: uv, the sync, the
+  testmon cache, pytest, the junit artifact and its summary, the post-test gates, the telemetry pair. One
   step prints `::notice title=tests skipped::<reason>` and writes the reason to the job summary, so a green
   check always says what it skipped.
-- **Who may set it.** Only a caller that classified the diff as docs-only — nothing to test. It is not a
-  way to skip a security, release or identity gate: secret scanning, claims and those gates are separate
-  jobs (or separate steps the caller owns) that this input does not touch, and it changes nothing in
-  `reusable-node`, `reusable-uat`, `reusable-container-smoke`, `reusable-claims-policy`,
-  `reusable-secret-scan` or `reusable-project-home`. It never deletes a test either.
+- **Who may set it.** Only a caller that classified the diff as docs-only, with nothing to test.
+- **What it never skips.** It is not a way to skip a security, release or identity gate. Secret scanning,
+  claims and those gates are separate jobs (or separate steps the caller owns), and this input does not
+  touch them. It exists only in `reusable-python`; the other templates have no such input. It never
+  deletes a test either.
 - **Proved by** self-smoke's `python-docs-only` job (green under the normal check name) and by the
   contracts in `tests/test_workflow_contracts.py` (every step after checkout is guarded, the notice step's
   real output, the input's default and documentation).
@@ -31,7 +31,7 @@ Default is `all`.
   `<runner.tool_cache>/testmon/<owner>/<repo>/<branch>/<python>-<project-dir hash>/<commit sha>.testmondata`
   (older files for that branch are removed). A PR copies the file named after its merge commit's first parent
   (the base tip) and never writes back.
-- **Data, hosted.** Runners are throwaway, so the db goes through `actions/cache/save` and
+- **Data, hosted.** Hosted runners are throwaway, so the db goes through `actions/cache/save` and
   `actions/cache/restore` (v6.1.0, pinned by SHA). A green push to the default branch saves
   `.testmondata` under `testmon-<os>-<python>-<hash of project-directory>-<github.sha>`. A PR restores
   only the entry for its merge commit's first parent (the base it is tested against). There is no
@@ -49,12 +49,13 @@ Default is `all`.
   `python-affected-select` did exactly that on #60).
 - **xdist.** testmon runs are serial: `pytest-workers` is ignored in `affected` and refresh
   modes. The self-smoke job `affected-fixture` probes xdist + testmon and prints whether it works
-  there; the template does not depend on it. The refresh stays serial because that probe is informational, not proof, and bad recorded data would make later runs select too little.
+  there; the template does not depend on it. The refresh stays serial because that probe is
+  informational, not proof, and bad recorded data would make later runs select too little.
 - testmon tracks Python files it saw run **in the pytest process**, under its rootdir. That is why
   any non-`.py` change (data, templates, markdown a test reads, extensionless scripts) and any
-  Python outside `project-directory` runs the full suite. It also cannot see code a test runs in a
-  **subprocess**: a repo whose tests mostly drive scripts through `subprocess` should not opt in,
-  because testmon would select too few tests there.
+  Python outside `project-directory` runs the full suite.
+- testmon also cannot see code a test runs in a **subprocess**. A repo whose tests mostly drive scripts
+  through `subprocess` should not opt in, because testmon would select too few tests there.
 
 ## pytest-workers: auto
 
@@ -69,8 +70,8 @@ Default is `all`.
 - Hosted runners: `nproc`, no lock dir.
 - 6-CPU cap: 1 job gets 6, 2 get 3, 3 get 2, 4 or more get 1. Jobs that overlap by a few seconds
   can both count each other and run under-sized; they never over-subscribe.
-- The default is still `0` (serial). The input is now a string; a caller passing a bare number
-  must quote it: pass `pytest-workers: "6"` or `pytest-workers: "auto"`, never a bare `6`.
+- The default is still `0` (serial). The input is a string, so quote it: pass `pytest-workers: "6"` or
+  `pytest-workers: "auto"`, never a bare `6`.
   A contract test runs the step with both `"6"` and `auto`.
 
 ## Warm dependency caches

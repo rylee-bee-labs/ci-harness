@@ -8,10 +8,14 @@ Estate rules: `~/.agents/AGENTS.md` and Play-Nice `contracts/everyone/FLOOR.md`.
 
 ## Run it
 
-No local build. CI is the gate on every push to `main` and every PR: `actionlint-selfcheck`,
-`self-smoke` (really runs each template against `fixtures/`) and `secret-scan-selfcheck`.
-The two commands `actionlint-selfcheck` runs, from the repo root. CI downloads the checksum-pinned
-actionlint 1.7.12 into the repo root and runs it there as `./actionlint`:
+No local build. CI is the gate on every push to `main` and every PR. It runs three checks:
+
+- `actionlint-selfcheck`
+- `self-smoke`: really runs seven of the eight templates, most of them against `fixtures/`
+- `secret-scan-selfcheck`: runs the eighth, the secret scan, on this repo
+
+`actionlint-selfcheck` runs these two commands from the repo root. CI downloads the checksum-pinned
+actionlint 1.7.12 there first, which is why it is `./actionlint`:
 
 ```sh
 ./actionlint -color
@@ -34,8 +38,9 @@ A fixture, as the templates run it: `cd fixtures/py-demo && uv sync --frozen --e
 
 A PR whose `actionlint-selfcheck`, `self-smoke`, and `secret-scan-selfcheck` runs are green
 (cite `gh pr checks`), README / `pins/ACTIONS.md` updated where the change touches them, and,
-for interface changes, the consumer companion edits listed. Merged to `main` is live for
-consumers; there is no separate deploy.
+for interface changes, the consumer companion edits listed. There is no separate deploy.
+Consumers run the SHA they pinned. A daily robot outside this repo opens the PRs that move those
+pins, so a merge to `main` reaches a consumer when its pin PR merges.
 
 ## Working defaults
 
