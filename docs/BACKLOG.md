@@ -29,16 +29,17 @@ Next step, when this is picked up: re-read the study's conclusion in PR #21 befo
 - Issue: https://github.com/rylee-bee-labs/ci-harness/issues/19
 - Opened: 2026-10-06 · Labels: none
 - Status on 2026-10-07: closed as not planned on 2026-10-07 — tracked here
+- Status on 2026-12-22: finished, nothing left to pick up
 
-Traces have been built since this was parked: every template now emits a pipeline span and a job span through `scripts/otel-span.sh`. See "Telemetry" in [agent-reference.md](agent-reference.md#telemetry).
+The main part has been built since this was parked: every template now emits a pipeline span and a job span through `scripts/otel-span.sh`. See "Telemetry" in [agent-reference.md](agent-reference.md#telemetry). An early version was proven once, by hand, on 2026-10-06: one trace followed a task from a worker, through CI, to the task board.
 
-The issue asks ci-harness to emit OpenTelemetry traces for CI/CD and to propagate estate context. The parent observability spine lives in homelab #229, and this issue depends on it.
+Two smaller parts were never built, and they are dropped: passing trace context to the scripts a workflow launches, and linking logs to traces. The trace receiver was switched off on 2026-11-18, so more telemetry would have nowhere to go.
+
+The issue asks ci-harness to emit OpenTelemetry traces for CI/CD and to propagate estate context.
 
 - **Vocabulary:** adopt the OpenTelemetry release-candidate CI/CD semantic conventions for pipeline runs, task runs, metrics and logs, rather than inventing a private one.
 - **Prototype:** one reusable workflow instrumented end to end. It represents the pipeline run, the task or job run, repository, ref, revision, outcome, duration and runner class, plus Project Home task correlation when a caller supplies it.
 - **Propagation:** pass W3C trace context into called reusable workflows and into any scripts the workflows launch.
-
-Next step, when this is picked up: compare the issue with what the templates already emit, and confirm the CI/CD semantic conventions have left release-candidate before adding any more telemetry vocabulary.
 
 ### #18 — Add reusable Grype vulnerability scanning beside SBOM generation
 

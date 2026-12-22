@@ -50,6 +50,9 @@ pins, so a merge to `main` reaches a consumer when its pin PR merges.
   `pins/ACTIONS.md`. Bump = table + every workflow occurrence in **one commit**, SHA resolved
   with `git ls-remote … refs/tags/<tag>^{}` (never copied from another repo).
 - `fixtures/contract-demo/stale-adoption.yaml` MUST stay red: never "fix" it.
+- Trailers: Claude sessions and coordinators end every commit with `Model: <your model id>`
+  (e.g. `Model: anthropic:claude-sonnet-5-5`), never `Co-Authored-By: Claude Code`. Offload workers
+  write none (the hook stamps it).
 
 ## Ask Rylee
 

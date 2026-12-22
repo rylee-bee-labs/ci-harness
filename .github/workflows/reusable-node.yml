@@ -16,7 +16,7 @@ name: reusable-node
 # GITHUB_TOKEN permissions (elevating fails the run at validation), so the
 # caller decides what this job may do: grant `actions: write` at the calling
 # job (or workflow) level when upload-dist: true; plain `contents: read` is
-# enough when upload-dist: false. See README "Permissions".
+# enough when upload-dist: false. See "Permissions" in docs/agent-reference.md.
 #
 # Every action SHA below comes from pins/ACTIONS.md.
 

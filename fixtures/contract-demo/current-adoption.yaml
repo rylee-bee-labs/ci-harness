@@ -5,9 +5,9 @@
 # and contracts/ and schema/ are byte-identical to it, the gate reads
 # CURRENT (the equivalence rule). Docs-only library moves therefore leave
 # this green. When a contract or schema file changes upstream, `contract
-# freshness — current pin` goes red until this file is re-pinned: still a
-# human decision, made by hand after reading what changed. No robot moves
-# this file (ci-harness#74).
+# freshness — current pin` reads BEHIND until the pin moves. An agent
+# reads what changed, then moves it. No pin robot touches this file
+# (ci-harness#74).
 # Before 2026-10-08 every library move turned ci-harness
 # main red (eight re-pins in two weeks, most for docs). The parallel
 # contract-freshness-live job generates its pin at run time and never

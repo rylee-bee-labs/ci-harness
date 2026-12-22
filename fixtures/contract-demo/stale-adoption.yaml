@@ -2,9 +2,10 @@
 #
 # Deliberately pinned to a superseded-but-real play-nice-contracts
 # revision (a0e3efb, the previously ratified pin before v0.10.0). The
-# self-smoke job using this manifest runs with continue-on-error: true
-# and an assertion job proves the tool exited nonzero. This probe MUST
-# go red; if it ever passes, the fail-closed gate is broken.
+# self-smoke stale-pin job sets `expect: noncurrent`, so it is green only
+# when the gate rejects this pin, and an assertion job proves the tool
+# exited nonzero. This probe MUST go red; if it ever passes, the
+# fail-closed gate is broken.
 #
 # `update: review`, so the equivalence rule never applies: the verdict is
 # BEHIND (or DIVERGED if upstream history ever orphans the pin) — nonzero
