@@ -31,7 +31,7 @@ the consumer.
 | `README.md` | docs | the human-first front door: what it is, "Is it running?" (one state line + `gh run list -R rylee-bee-labs/ci-harness`), "How to use it", "Where to read more". Hard cap: under 400 words | rarely; it points at this file, not the reverse |
 | `policy/claims.rego`, `policy/claims_test.rego`, `scripts/verify-claim.sh`, `tests/test_claim_policy_drift.py`, `docs/guides/honest-claims.md` | source | **canonical** honest-claims policy: the conftest policy, its bash mirror for commit-time hooks, and the drift test that proves the two agree on shared fixtures (indented and backslash-continued commands included), plus the author's guide. `reusable-claims-policy.yml` serves these to consumers at their pinned revision; homelab predates the template and keeps its own copies, checked by the same drift test |
 | `fixtures/*-demo/` | fixtures | minimal projects self-smoke drives (py, node, container, uat, contract) | when the matching template changes |
-| `fixtures/contract-demo/current-adoption.yaml` | fixture | CURRENT pin; moved by the Play-Nice pin robot (`chore(play-nice): pin …` PRs) | don't hand-edit |
+| `fixtures/contract-demo/current-adoption.yaml` | fixture | CURRENT pin; re-pinned by hand when upstream contracts or schema change (no robot moves it) | only to re-pin it |
 | `fixtures/contract-demo/stale-adoption.yaml` | fixture | permanently stale pin; MUST stay red | never "fix" it |
 
 Lockfiles (`fixtures/*/uv.lock`, `package-lock.json`) are committed on purpose so
@@ -235,7 +235,7 @@ self-smoke proves both verdicts as POSITIVE assertions on every run:
 The committed current-pin fixture declares `update: automatic`, so a docs-only upstream move
 leaves it CURRENT. That is the tool's equivalence rule, provable because the template's clone is
 blobless with full history. When upstream contracts or schema change, it goes red on purpose
-until it is re-pinned: a human decision, on the PR the pin robot opens.
+until it is re-pinned by hand: a human decision. No pin robot opens a PR for this fixture.
 
 ## Telemetry
 
@@ -249,9 +249,9 @@ cannot fail a job.
 **What the pipeline span's interval means.** Read its duration as one job's slice, not the
 whole run's.
 
-- Its *name* and its *attributes* (`cicd.pipeline.name`, `cicd.pipeline.run.id`,
-  `cicd.pipeline.result`) are the run's own. They are correct, and identical across every job of
-  a run.
+- Its *name* and two of its *attributes* (`cicd.pipeline.name`, `cicd.pipeline.run.id`) are the
+  run's own, and identical across every job of a run. `cicd.pipeline.result` is this job's own
+  result, so it can differ between the jobs of one run.
 - Its *timestamps are not the pipeline's*. They are this job's, from the telemetry context step
   to the closing step. A run with five jobs produces five pipeline-role spans, and each one's
   duration is one job's duration.
@@ -295,8 +295,9 @@ every error. A circuit breaker means an unreachable Collector costs one timeout 
 than one per span.
 
 Both telemetry steps are `continue-on-error: true`, and the closing step is `if: always()`, so a
-failed or skipped job is still recorded with its real result. A `github-hosted` runner cannot
-reach the LAN Collector, so it emits nothing at all and says so in the step summary.
+failed or cancelled job is still recorded with its real result. A skipped job runs no steps, so
+it records nothing. A `github-hosted` runner cannot reach the LAN Collector, so it emits nothing
+at all and says so in the step summary.
 
 **Joining a mission's trace.** A PR a mission lands carries
 `Estate-Task: <mission_id>/<task_id>` on its commits. The context step reads it off HEAD and
