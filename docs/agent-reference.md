@@ -5,11 +5,11 @@ here overrides it.
 
 **What this repo is:** Shared GitHub Actions pipeline machinery for the estate's repositories:
 `workflow_call` reusable workflows plus the single source of truth for action SHA pins
-(`pins/ACTIONS.md`). GitHub remote is `rylee-bee-labs/ci-harness`; the estate moved out of the old
-`Rylee-Bee` owner into the `rylee-bee-labs` org on 2026-10-09, and anything still naming the old owner is
-stale. The repo is **public** (confirmed with `gh api repos/rylee-bee-labs/ci-harness --jq .visibility`);
-the org move was exactly the kind of change that could have changed that, so re-check it before relying on
-the "Visibility requirement" rule below.
+(`pins/ACTIONS.md`). GitHub remote is `rylee-bee-labs/ci-harness`. The estate moved out of the old
+`Rylee-Bee` owner into the `rylee-bee-labs` org on 2026-10-09, so anything still naming the old owner is
+stale. The repo is **public** (confirmed with `gh api repos/rylee-bee-labs/ci-harness --jq .visibility`).
+A move like that can change visibility, so re-check it before relying on the "Visibility requirement"
+rule below.
 
 **Principle: adopt the mechanics, own the semantics.** This repo owns checkout/setup/
 pinning/artifact plumbing. Each consuming repo keeps a thin contract workflow declaring
@@ -24,14 +24,14 @@ the consumer.
 | `AGENTS.md` | docs | the agent front door: what the repo is, the CI commands, what needs Rylee's approval, what "done" means | yes, first |
 | `docs/agent-reference.md` | docs | this file: the file map, the template table, secret-scan scope, permissions, visibility, Project Home, contract freshness, telemetry, boundaries | yes, when you need the detail behind `AGENTS.md` |
 | `.github/workflows/reusable-*.yml` | source | the eight templates consumers call via `uses:` (python, node, container-smoke, contract-freshness, uat, secret-scan, project-home, claims-policy) | yes, when changing a template |
-| `.github/workflows/self-smoke.yml` | source | **real execution** of every template against `fixtures/` | yes, with any template change |
+| `.github/workflows/self-smoke.yml` | source | **real execution** of seven of the eight templates, most of them against `fixtures/` (the secret scan runs in `secret-scan-selfcheck.yml`) | yes, with any template change |
 | `.github/workflows/actionlint-selfcheck.yml` | source | static lint of all workflows with checksum-pinned actionlint | rarely |
 | `.github/workflows/secret-scan-selfcheck.yml` | source | runs `reusable-secret-scan.yml` on this repo: PR commits only on `pull_request`, full history on push to main and weekly | rarely |
 | `pins/ACTIONS.md` | docs/contract | every pinned action SHA, binary sha256, toolchain default, and the bump protocol | yes, before touching any `uses:` SHA or version default |
 | `README.md` | docs | the human-first front door: what it is, "Is it running?" (one state line + `gh run list -R rylee-bee-labs/ci-harness`), "How to use it", "Where to read more". Hard cap: under 400 words | rarely; it points at this file, not the reverse |
 | `policy/claims.rego`, `policy/claims_test.rego`, `scripts/verify-claim.sh`, `tests/test_claim_policy_drift.py`, `docs/guides/honest-claims.md` | source | **canonical** honest-claims policy: the conftest policy, its bash mirror for commit-time hooks, and the drift test that proves the two agree on shared fixtures (indented and backslash-continued commands included), plus the author's guide. `reusable-claims-policy.yml` serves these to consumers at their pinned revision; homelab predates the template and keeps its own copies, checked by the same drift test |
 | `fixtures/*-demo/` | fixtures | minimal projects self-smoke drives (py, node, container, uat, contract) | when the matching template changes |
-| `fixtures/contract-demo/current-adoption.yaml` | fixture | CURRENT pin; moved by the Play-Nice pin robot (`chore(play-nice): pin …` PRs) | don't hand-edit |
+| `fixtures/contract-demo/current-adoption.yaml` | fixture | CURRENT pin; re-pinned by hand when upstream contracts or schema change (no robot moves it) | only to re-pin it |
 | `fixtures/contract-demo/stale-adoption.yaml` | fixture | permanently stale pin; MUST stay red | never "fix" it |
 
 Lockfiles (`fixtures/*/uv.lock`, `package-lock.json`) are committed on purpose so
@@ -44,7 +44,7 @@ The CI jobs and the two local commands are in `AGENTS.md` ("Run it"). What each 
 - `actionlint-selfcheck`: `./actionlint -color` over `.github/workflows/*.yml`, then
   `tests/test_workflow_contracts.py` (preflight first in every job, a `timeout-minutes` on every runner
   job, junit summary, PR-scoped secret scan with full scans kept)
-- `self-smoke`: calls each template through its real `uses:` contract
+- `self-smoke`: calls every template except the secret scan through its real `uses:` contract
 - `secret-scan-selfcheck`: gitleaks, PR commits only on a PR; full history on push to main and on the
   weekly schedule
 
@@ -105,20 +105,23 @@ workflow rather than contorting a template.
 
 **Cost discipline.** Private-repo CI should preserve proof while folding duplicate billing.
 Before adding or expanding a workflow, read
-[docs/ACTIONS-COST-DISCIPLINE.md](docs/ACTIONS-COST-DISCIPLINE.md).
+[docs/ACTIONS-COST-DISCIPLINE.md](ACTIONS-COST-DISCIPLINE.md).
 
 ## Permissions
 
 Caller token permissions flow down and can only be **kept or downgraded** by a called
 workflow, never elevated (GitHub validates this before the run starts). So the templates
-take their grants from the caller: `reusable-node` and `reusable-uat` declare no top-level
-`permissions:` at all because they upload artifacts — jobs that enable `upload-dist` (node)
-or `upload-artifacts: true` (uat) must grant `actions: write` at the calling job (or
-workflow) level; with those upload inputs false, plain `contents: read` is enough.
-`reusable-claims-policy` declares none either, so a caller can grant `pull-requests: read` on
-its claims job and have the template re-read the current PR body (a cap here would drop that
-grant); `contents: read` is all it needs otherwise. The python and container templates declare
-only `contents: read`.
+take their grants from the caller:
+
+- `reusable-node` and `reusable-uat` declare no top-level `permissions:` because they upload
+  artifacts. Jobs that enable `upload-dist` (node) or `upload-artifacts: true` (uat) must grant
+  `actions: write` at the calling job (or workflow) level. With those upload inputs false,
+  plain `contents: read` is enough.
+- `reusable-claims-policy` declares none either, so a caller can grant `pull-requests: read` on
+  its claims job and have the template re-read the current PR body (a cap here would drop that
+  grant). Otherwise `contents: read` is all it needs.
+- The other five (python, container-smoke, contract-freshness, secret-scan, project-home)
+  declare only `contents: read`.
 
 ## Visibility requirement
 
@@ -128,14 +131,13 @@ call reusable workflows hosted in public repositories**
 An inaccessible private host surfaces as `workflow was not found` at parse time, with zero
 jobs scheduled. So adoption from a **public** repo requires ci-harness to be public; private
 repos can call it either way. Confirm current visibility with
-`gh api repos/rylee-bee-labs/ci-harness --jq .visibility` — the org move is exactly the kind of
-change that invalidates the assumption.
+`gh api repos/rylee-bee-labs/ci-harness --jq .visibility`.
 
 ## Project Home orchestration
 
-The reporter deliberately carries no approval authority. Project Home remains the task,
-approval, lease, and BOOP source of truth; CI gets a dedicated `ci` bearer scope and may
-only operate through the narrow `/api/ci/*` surface.
+The reporter carries no approval authority. Project Home remains the source of truth for
+tasks, approvals, leases and BOOPs. CI gets a dedicated `ci` bearer scope and may only
+operate through the narrow `/api/ci/*` surface.
 
 A caller typically claims a Project Home task before its real job and reports the final
 outcome afterward. The URL and token stay repository secrets, so this public harness never
@@ -173,9 +175,9 @@ temporary file and never echoed; logs expose only the action and HTTP status.
 ## Contract freshness
 
 Repos that pin a Play-Nice contracts revision (an adoption-v1 manifest with
-`source.revision`) call one ~4-line job to detect drift — the one question it answers is
-*has the authoritative remote moved past our pin?* — typically on a weekly schedule and
-whenever the manifest itself changes:
+`source.revision`) call one ~4-line job to detect drift. It answers one question:
+*has the authoritative remote moved past our pin?* Callers typically run it on a weekly
+schedule and whenever the manifest itself changes:
 
 ```yaml
   contract-freshness:
@@ -184,64 +186,82 @@ whenever the manifest itself changes:
       manifest-path: .project/contracts/adoption.yaml
 ```
 
-Mechanics are fail-closed by construction: the job runs `contractctl freshness --json` from
-a fresh blobless, full-history clone of `rylee-bee-labs/play-nice-contracts` and propagates its exit
-code — 0 **only** when the verdict is CURRENT, except that `expect: current` may delay a
-BEHIND failure for the default three days. The clock starts at the committer date of the
-oldest upstream commit after the caller's pin, not when the consumer first runs CI. During
-that window the job warns and records the real `BEHIND` status and `within_grace=true`; after
-it expires, BEHIND remains red with the tool's exit code. DIVERGED, UNREACHABLE, UNKNOWN,
-malformed or missing manifests, and any uncomputable age remain red immediately. Setting
-`grace-days: 0` restores strict BEHIND behavior. This delays a failure only: it never skips
-the contract check or permits adopting below the pinned Play-Nice floor. The tool's JSON verdict
-is printed, and `exit-code` / `status` / `within_grace` are exposed as job outputs so a caller can assert on
-the verdict without parsing logs. `expect: current` fails on DIVERGED, UNREACHABLE, UNKNOWN,
-malformed input, and uncomputable grace; `expect: warn` (for pull requests in a repo whose pin moves by robot,
-`tools/pin-sync` in play-nice-contracts) passes with a visible warning and keeps the real
-verdict in `status`; `expect: noncurrent` inverts the `current` arm's full decision,
-grace included, rather than bypassing it. It is the harness's own self-smoke inversion
-(see below), not a soft-fail knob.
+The gate fails closed. The job runs `contractctl freshness --json` from a fresh blobless,
+full-history clone of `rylee-bee-labs/play-nice-contracts` and propagates its exit code, which is
+0 **only** when the verdict is CURRENT, except that `expect: current` may delay a BEHIND failure
+for the default three days.
+
+How that grace window works:
+
+- The clock starts at the committer date of the oldest upstream commit after the caller's pin,
+  not when the consumer first runs CI.
+- During the window the job warns and records the real `BEHIND` status and `within_grace=true`.
+  After it expires, BEHIND remains red with the tool's exit code.
+- DIVERGED, UNREACHABLE, UNKNOWN, malformed or missing manifests, and any uncomputable age
+  remain red immediately.
+- Setting `grace-days: 0` restores strict BEHIND behavior.
+- It delays a failure only. It never skips the contract check or permits adopting below the
+  pinned Play-Nice floor.
+
+The tool's JSON verdict is printed, and `exit-code` / `status` / `within_grace` are exposed as job
+outputs so a caller can assert on the verdict without parsing logs. The `expect` input takes:
+
+- `expect: current` (the default) fails on DIVERGED, UNREACHABLE, UNKNOWN, malformed input, and
+  uncomputable grace.
+- `expect: warn` passes with a visible warning and keeps the real verdict in `status`. It is for
+  pull requests in a repo whose pin moves by robot (`tools/pin-sync` in play-nice-contracts).
+- `expect: noncurrent` inverts the `current` arm's full decision, grace included, rather than
+  bypassing it. It is the harness's own self-smoke inversion (see below), not a soft-fail knob.
 
 **Detection is automated; pin movement is manual.** A red freshness job means: read what
-changed upstream (verify commit + VERSION/CHANGELOG + lock diff, re-read, re-attest), then
-re-pin `source.revision` in the consumer repo as a human-reviewed commit — or accept the lag
-knowingly. There is deliberately no sync job here, and there never will be.
+changed upstream (verify commit + VERSION/CHANGELOG + lock diff, re-read, re-attest). Then
+re-pin `source.revision` in the consumer repo as a human-reviewed commit, or accept the lag
+knowingly. There is no sync job here, on purpose, and there never will be. One exception, outside
+this repo: in the estate's own repos, a daily robot opens the re-pin PR when a pin is only behind,
+and that PR merges on green CI.
 
-self-smoke proves both verdicts as POSITIVE assertions on every run: the committed
-current-pin fixture must pass through the real `uses:` call; a permanently stale fixture must
-exit nonzero — proven by an inversion job (`expect: noncurrent`, green exactly when the
-current-arm decision fails, because GitHub forbids `continue-on-error` on `uses:` jobs) plus
-an assertion job on the probe's propagated outputs. The grace proofs cover both sides: one
-stale pin passes inside a deliberately huge window; the zero-grace inversion is green only
-while the current arm still fails at `grace-days: 0`. Both assert the propagated
-`within_grace` output. A
-manifest generated live from
-`git ls-remote` at run time must read CURRENT, so the green-path witness never rots when the
-library moves. The committed current-pin fixture declares `update: automatic`, so a
-docs-only upstream move leaves it CURRENT (the tool's equivalence rule, provable because the
-template's clone is blobless with full history); when upstream contracts or schema change,
-it goes red on purpose until a human re-pins it.
+self-smoke proves both verdicts as POSITIVE assertions on every run:
+
+- **Current pin:** the committed current-pin fixture must pass through the real `uses:` call.
+- **Stale pin:** a permanently stale fixture must exit nonzero. An inversion job proves it
+  (`expect: noncurrent`, green exactly when the current-arm decision fails, because GitHub
+  forbids `continue-on-error` on `uses:` jobs), plus an assertion job on the probe's outputs.
+- **Grace, both sides:** one stale pin passes inside a huge window. The zero-grace inversion is
+  green only while the current arm still fails at `grace-days: 0`. Both assert the
+  `within_grace` output.
+- **Live pin:** a manifest generated from `git ls-remote` at run time must read CURRENT, so this
+  check keeps working when the library moves.
+
+The committed current-pin fixture declares `update: automatic`, so a docs-only upstream move
+leaves it CURRENT. That is the tool's equivalence rule, provable because the template's clone is
+blobless with full history. When upstream contracts or schema change, it goes red on purpose
+until it is re-pinned by hand: a human decision. No pin robot opens a PR for this fixture.
 
 ## Telemetry
 
 Every template emits a **pipeline span and a job span** per job through
 `scripts/otel-span.sh` (ci-harness #19; the contract it follows is homelab's
 `docs/observability/TELEMETRY-CONTRACT.md`, homelab #229). **OpenTelemetry observes the
-estate; it never becomes the estate.** The GitHub check is still the gate — no step, script
+estate; it never becomes the estate.** The GitHub check is still the gate. No step, script
 or backend reads these spans to decide whether work passed, approved, or may land, and a span
 cannot fail a job.
 
-**What the pipeline span's interval means.** Its *name* and its *attributes*
-(`cicd.pipeline.name`, `cicd.pipeline.run.id`, `cicd.pipeline.result`) are the run's own
-and are correct and identical across every job of a run. Its *timestamps are not the
-pipeline's*: they are this job's, from the telemetry context step to the closing step, so a
-run with five jobs produces five pipeline-role spans and each one's duration is one job's
-duration. Read a duration off it as a job's slice, not a run's. This is stated rather than
-worked around because no job can observe when the pipeline started or when its last job
-ended — widening the span would mean guessing — and because renaming it away from
-`ci.pipeline.run` would invent an estate-specific name for something the CI/CD conventions
-already name, which #19 rules out first. The job span under it carries the run's
-`cicd.pipeline.*` identity plus this job's `cicd.pipeline.task.*`.
+**What the pipeline span's interval means.** Read its duration as one job's slice, not the
+whole run's.
+
+- Its *name* and two of its *attributes* (`cicd.pipeline.name`, `cicd.pipeline.run.id`) are the
+  run's own, and identical across every job of a run. `cicd.pipeline.result` is this job's own
+  result, so it can differ between the jobs of one run.
+- Its *timestamps are not the pipeline's*. They are this job's, from the telemetry context step
+  to the closing step. A run with five jobs produces five pipeline-role spans, and each one's
+  duration is one job's duration.
+- It stays this way because no job can observe when the pipeline started or when its last job
+  ended, so widening the span would mean guessing. Renaming it away from `ci.pipeline.run` would
+  invent an estate-specific name for something the CI/CD conventions already name, which #19
+  rules out first.
+
+The job span under it carries the run's `cicd.pipeline.*` identity plus this job's
+`cicd.pipeline.task.*`.
 
 What a run emits, using OpenTelemetry's own conventions rather than estate-specific names:
 
@@ -260,47 +280,52 @@ Turning it on is one repository variable, read by every template:
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | base URL of the Collector; `/v1/traces` is appended |
 | `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | per-signal override, wins over the base URL |
 | `OTEL_SERVICE_NAME` | defaults to `ci-harness` |
-| `ESTATE_HOST_CLASS` | refines the label-derived host class — it never overrides a runner label that says `github-hosted`, because one repository-variable edit must not be able to point a hosted runner at a LAN Collector it cannot reach |
+| `ESTATE_HOST_CLASS` | refines the label-derived host class. It never overrides a runner label that says `github-hosted`, because one repository-variable edit must not be able to point a hosted runner at a LAN Collector it cannot reach |
 
 These are the **standard** OTEL environment variables, not an estate-specific discovery
-mechanism. There is deliberately **no `workflow_call` input** for the endpoint: a new input
+mechanism. There is **no `workflow_call` input** for the endpoint, on purpose. A new input
 costs a self-smoke job per template for one string, and this repo's own cost discipline says
 fold jobs that prove the same thing. The trade-off is that a consumer cannot point one call at
-a different Collector — which matches the estate, where there is one Collector, and keeps
+a different Collector. That matches the estate, where there is one Collector, and keeps
 rollback to a single unset.
 
-**Unset endpoint means off**, and the helper then does nothing differently: one POST per
-span, a 2-second timeout, no retries, every error swallowed, and a circuit breaker so an
-unreachable Collector costs one timeout per job rather than one per span. Both telemetry
-steps are `continue-on-error: true`, and the closing step is `if: always()`, so a failed or
-skipped job is still recorded honestly. A `github-hosted` runner cannot reach the LAN
-Collector, so it emits nothing at all and says so in the step summary rather than posting a
-span that cannot arrive.
+**Unset endpoint means off**: nothing is sent, and nothing else about the job changes. When it is
+set, the helper sends one POST per span with a 2-second timeout and no retries, and swallows
+every error. A circuit breaker means an unreachable Collector costs one timeout per job rather
+than one per span.
 
-**Joining a mission's trace.** A PR a mission lands carries `Estate-Task:
-<mission_id>/<task_id>` on its commits; the context step reads it off HEAD and derives the
-trace from the ids alone (`sha256("estate-task|<mission>|<task>")`, first 32 hex) with no
-shared state. A PR without the trailer gets its own trace, linked back by `vcs.change.id`.
+Both telemetry steps are `continue-on-error: true`, and the closing step is `if: always()`, so a
+failed or cancelled job is still recorded with its real result. A skipped job runs no steps, so
+it records nothing. A `github-hosted` runner cannot reach the LAN Collector, so it emits nothing
+at all and says so in the step summary.
 
-`reusable-project-home.yml` has **no checkout** — a reporter must stay cheap, and cloning
-the caller to read one commit trailer would put telemetry ahead of the work it observes. It
-reads the same trailer the other way: one API read of the head commit's message, `gh api
-repos/<owner>/<repo>/commits/<sha>`, with the job token passed in the environment and never
-in argv. The API is consulted only when the job has no local object store to read it from, so
-a checked-out template spends no API call; and without `gh`, a token, or a hex sha the read
-is simply not attempted. It is a read of one commit message, not a checkout, and it can only
-ever *add* the correlation — it never invents ids, so an untrailered reporter still sends no
-header, exactly as before. The Project Home reporter sends the resulting `traceparent` on its
-`/api/ci` call, which is how Project Home's own spans land in the same trace — and the claim,
-heartbeat and finish calls carry the two ids as an `Estate-Task` request header, read from
-that same context, so Project Home's `ci.task.*` spans are still joinable after the trace is
-gone: a mission runs for days and no one trace spans it. That header is the **only**
-interface: it is the one Project Home already accepts
-(`app/projecthome/telemetry.py`, `ESTATE_TASK_HEADER`), and the reporter deliberately grows
-no `mission_id` / `mission_task_id` body pair for existing callers to learn — a CI consumer
-that knows nothing about telemetry must see a body it recognises. With no trailer **no header
-is sent** — no empty value, no repo-name or run-id stand-in — and a notice, which belongs to
-no task, never carries one either.
+**Joining a mission's trace.** A PR a mission lands carries
+`Estate-Task: <mission_id>/<task_id>` on its commits. The context step reads it off HEAD and
+derives the trace from the ids alone (`sha256("estate-task|<mission>|<task>")`, first 32 hex) with
+no shared state. A PR without the trailer gets its own trace, linked back by `vcs.change.id`.
+
+**The Project Home reporter reads the trailer over the API.** `reusable-project-home.yml` has
+**no checkout**. A reporter must stay cheap, and cloning the caller to read one commit trailer
+would put telemetry ahead of the work it observes. Instead:
+
+- It makes one API read of the head commit's message, `gh api repos/<owner>/<repo>/commits/<sha>`,
+  with the job token passed in the environment and never in argv.
+- The API is consulted only when the job has no local object store to read from, so a checked-out
+  template spends no API call. Without `gh`, a token, or a hex sha the read is not attempted.
+- The read can only ever *add* the correlation. It never invents ids.
+
+**What the reporter sends to Project Home.** Its `/api/ci` call carries the resulting
+`traceparent`, which is how Project Home's own spans land in the same trace. The claim, heartbeat
+and finish calls also carry the two ids as an `Estate-Task` request header, read from that same
+context. A mission runs for days and no one trace spans it, so the header keeps Project Home's
+`ci.task.*` spans joinable after the trace is gone.
+
+- That header is the **only** interface. It is the one Project Home already accepts
+  (`app/projecthome/telemetry.py` in project-home, `ESTATE_TASK_HEADER`). The reporter adds no
+  `mission_id` / `mission_task_id` body pair, because a CI consumer that knows nothing about
+  telemetry must see a body it recognises.
+- With no trailer **no header is sent**: no empty value, no repo-name or run-id stand-in.
+- A notice belongs to no task, so it never carries one either.
 
 Two self-smoke jobs prove this without a Collector: `otel-selftest` runs
 `scripts/otel-span.sh --self-test` (a throwaway OTLP receiver on 127.0.0.1, asserting the
@@ -310,32 +335,31 @@ pair and runs one template's two steps end to end against a live receiver.
 Because a reusable workflow's `github` context is the **caller's** repository,
 `scripts/otel-span.sh` is not present after a template's own `checkout`. Each template
 prefers the checked-out tree (self-smoke, where ci-harness *is* the caller) and otherwise
-fetches it from ci-harness `@main` — the same reference policy the templates themselves are
-adopted under. See [pins/ACTIONS.md](pins/ACTIONS.md).
+fetches it from ci-harness at one pinned commit, checked by sha256. If that fetch or check
+fails, telemetry stays off for the job. See [pins/ACTIONS.md](../pins/ACTIONS.md).
 
 **Name disambiguation:** Play-Nice `harness/` is a behavioral-research ledger; unrelated name
 collision. This repo is *CI* machinery only.
 
 ## Boundaries
 
-- **Consumers call templates at a pinned SHA.** This was once documented as `@main`; it
-  never was, in practice. Measured 2026-10-06 across the 40 repos then under the `Rylee-Bee`
-  owner (now `rylee-bee-labs`): **28**
-  workflow files reference these templates at **5 distinct commit SHAs** (12 distinct
-  `workflow@revision` pins), spanning 2026-09-29 → 2026-10-05. The only `@main` reference
-  in the estate is this repo's own `self-smoke.yml`, which is a legitimate self-test.
-  **A merge to `main` is therefore not a deployment event for anyone** — consumers keep
-  running the revision they pinned until they re-pin. Before a breaking change, find every
-  pinned consumer:
-  `gh search code "rylee-bee-labs/ci-harness/.github/workflows" --owner rylee-bee-labs`
-  and expect to move pins deliberately, not automatically.
-- Template inputs/outputs/secrets are a public interface: add inputs with safe defaults;
-  renaming or removing one is breaking — record the consumer companion edits, don't make
+- **Consumers call templates at a pinned SHA.** Older docs said `@main`, but no consumer did
+  that. Measured 2026-10-06 across the 40 repos then under the `Rylee-Bee` owner (now
+  `rylee-bee-labs`): **28** workflow files referenced these templates at **5 distinct commit
+  SHAs** (12 distinct `workflow@revision` pins), spanning 2026-09-29 to 2026-10-05. This repo's
+  own `self-smoke.yml` calls them by local path (`./.github/workflows/`).
+- **A merge to `main` is not a deployment event for anyone.** Consumers keep running the revision
+  they pinned until that pin moves. A robot outside this repo runs once a day and opens one
+  re-pin PR per consumer, which merges on that repo's green CI. So before merging a breaking
+  change, find every pinned consumer:
+  `gh search code "rylee-bee-labs/ci-harness/.github/workflows" --owner rylee-bee-labs`.
+- Template inputs/outputs/secrets are a public interface: add inputs with safe defaults.
+  Renaming or removing one is breaking: record the consumer companion edits, don't make
   them (sibling repos need explicit authorization).
-- Permissions flow caller → template and can only be downgraded. `reusable-node`,
+- Permissions flow from the caller to the template and can only be downgraded. `reusable-node`,
   `reusable-uat` and `reusable-claims-policy` declare no top-level `permissions:`; see
   "Permissions" above before adding any grant.
-- Contract freshness clones `play-nice-contracts` at tip, **deliberately unpinned**; the
+- Contract freshness clones `play-nice-contracts` at tip, **unpinned on purpose**; the
   verdict comes from `contractctl` there. There is no sync job here and never will be.
 - Name collision: Play-Nice `harness/` is an unrelated research ledger.
 

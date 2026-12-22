@@ -2,7 +2,7 @@
 
 A strong claim (a count, a pass or fail result) needs the command that
 produced it and its observed output, in the PR body or commit message. The
-policy is `policy/claims.rego`; `scripts/verify-claim.sh` is the same rule for
+policy is `policy/claims.rego`. `scripts/verify-claim.sh` is the same rule for
 the commit-msg hook, and `tests/test_claim_policy_drift.py` keeps the two in
 agreement.
 
@@ -11,8 +11,8 @@ agreement.
 A Dependabot PR's body is GitHub's own text: the upstream release notes and changelogs it copies in. Nobody here
 wrote or claims it, so the gate says so in a notice and passes it without judging (project-home#883 failed on
 httpx's "at most 1024 bytes of path"). The author is read from the event payload and must be GitHub's
-Dependabot app exactly (login `dependabot[bot]`, type `Bot`); every other author, our agents' bot account
-included, is judged as before.
+Dependabot app exactly (login `dependabot[bot]`, type `Bot`). Every other author is judged as before,
+including our agents' bot account.
 
 ## What counts as evidence
 
@@ -44,12 +44,13 @@ $ pytest tests/ -q
 ## A merge commit is judged again on push
 
 On a push to `main` the gate reads the commit message, not the PR body. Our
-repos squash-merge with the default message, which is the PR title and then
-every commit message in the PR, so a count or a pass or fail result in any one
-of those commits is judged with no PR body beside it. The PR's own run can be
-green and `main` red a minute later: on 2026-12-08 studio's ee84780 and
-ci-harness's 78ed1b0 both went red this way, each on a sentence in a commit
-message whose evidence sat only in the PR body.
+repos squash-merge with the default message: the PR title, then every commit
+message in the PR. So a count or a pass or fail result in any one of those
+commits is judged with no PR body beside it.
+
+The PR's own run can be green and `main` red a minute later. On 2026-12-08
+studio's ee84780 and ci-harness's 78ed1b0 both went red this way, each on a
+sentence in a commit message whose evidence sat only in the PR body.
 
 Put the evidence in the PR body, and keep commit messages to what changed and
 why. A commit message that does state a count or a result carries its own `$ `
@@ -100,10 +101,13 @@ narrow: set `permissions: contents: read` on the workflow and add
 
 ## `policy-revision` must equal the `uses:` SHA
 
-The template fetches the policy at the revision in `policy-revision`, and no
+The template fetches the policy at the revision in `policy-revision`. No
 context property exposes the template's own ref, so the caller writes the SHA
-twice. Before it fetches anything, the job parses the caller's workflow files
-as YAML (any spelling of the job's `uses:` key counts, flow mappings and quoted
-values included) and fails if a call handing it this `policy-revision` pins
-the template at a different SHA, or if no job pins the template at it
-(ci-harness#51). A re-pin changes both lines in one commit.
+twice. A re-pin changes both lines in one commit.
+
+Before it fetches anything, the job parses the caller's workflow files as YAML
+(any spelling of the job's `uses:` key counts, flow mappings and quoted values
+included). It fails if either is true (ci-harness#51):
+
+- a call handing it this `policy-revision` pins the template at a different SHA
+- no job pins the template at the `policy-revision` SHA

@@ -6,8 +6,8 @@
 # CURRENT (the equivalence rule). Docs-only library moves therefore leave
 # this green. When a contract or schema file changes upstream, `contract
 # freshness — current pin` goes red until this file is re-pinned: still a
-# human decision; the Play-Nice pin robot (play-nice-contracts
-# tools/pin-sync) follows it like any adopter and opens the one-line PR.
+# human decision, made by hand after reading what changed. No robot moves
+# this file (ci-harness#74).
 # Before 2026-10-08 every library move turned ci-harness
 # main red (eight re-pins in two weeks, most for docs). The parallel
 # contract-freshness-live job generates its pin at run time and never
@@ -17,7 +17,7 @@ schema: play-nice/adoption-v1
 project: ci-harness-fixture-current
 source:
   repository: rylee-bee-labs/play-nice-contracts
-  revision: c7b19a433507a800182718a0c41b3868c9e549ef   # re-pinned 2026-11-21 by Claude (Rylee OK via picker) after reading 2c5a6e4..c7b19a4: FLOOR 1.0.0 -> 1.1.0 (rule 6: a recorded standing decision counts as asking, inside its scope; merged by Rylee, play-nice-contracts#111), CONTRACT_PROOF 2.0.3 example line, docs and CODEOWNERS trims; schema/ unchanged. Nothing lowers the floor.
+  revision: 7453dd8228e34be83f28e7c5247c46834b9460fd   # re-pinned 2026-12-22 by Claude after reading c7b19a4..7453dd8: two new contracts (AFFORDABILITY 1.0.0, SPEED_BUDGET 1.0.0), new rules in ACCESSIBILITY 2.2.0 (16 to 22), SECRETS_AND_DATA 2.1.0 (12) and WORKING_TOGETHER 2.1.0 (16), and TESTING_AND_EVIDENCE 2.1.0 (rule 12: a machine-run zoom check can count as the gate); FLOOR.md and schema/ unchanged. Nothing lowers the floor.
 freshness:
   policy: require-current
   ref: main

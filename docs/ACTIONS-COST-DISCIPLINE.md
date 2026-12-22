@@ -25,7 +25,7 @@ Fast agents multiply workflow events. CI design must therefore optimize for evid
    - PR path: changed/current tree or shallow scan where the repository's threat model permits it.
    - periodic/manual path: full-history scan.
    - privacy-sensitive repositories may intentionally keep a stronger PR scan; document the exception.
-8. Expensive drift/security audits belong on a deliberate schedule unless they are true merge gates.
+8. Expensive drift and security audits belong on a schedule, unless they are true merge gates.
 9. Public repositories on standard GitHub-hosted runners are not the private-minute optimization target. Optimize them for latency/clarity, not merely for quota.
 10. Self-hosted runners are an optional later optimization for trusted workloads. Do not weaken isolation or make a workstation a hidden deployment authority merely to save minutes.
 
@@ -53,8 +53,11 @@ Follow-up work should measure actual Actions usage after the trigger changes lan
 
 ## 2026-10-06 ratification — superseded for this estate
 
-The line above was written on 2026-10-05. Twenty self-hosted runners had already been registered and running by then, so it read as though the decision were still ahead when it had in fact already been made.
+**The estate owner ratified the self-hosted runner fleet on 2026-10-06.** For this estate the decision is made, and the guidance above about self-hosted runners is superseded. That guidance was written on 2026-10-05, when twenty self-hosted runners were already registered and running.
 
-**The estate owner ratified the self-hosted runner fleet on 2026-10-06.** For this estate that call is made and the guidance above is superseded. The reasoning and the measured state live in `agent-platform/docs/LOCAL-CI.md`; the short version is that the fleet runs CI, does not deploy, and is now watched by a 15-minute timer because a stopped-not-disabled fleet produced a nine-day silent outage (jobs routed at an offline label stay `queued` forever, which is indistinguishable from running).
+The reasoning and the measured state live in `agent-platform/docs/LOCAL-CI.md`. The short version:
 
-The general principle is unchanged and still applies to any *new* runner adoption: measure actual Actions usage first, and do not weaken a meaningful gate to save minutes. Nothing about the ratification weakens isolation or makes the workstation a deployment authority.
+- The fleet runs CI. It does not deploy.
+- A 15-minute timer now watches it, because a fleet that was stopped but not disabled caused a nine-day silent outage. Jobs sent to an offline label stay `queued` forever, and that looks the same as running.
+
+The general principle still applies to any *new* runner adoption: measure actual Actions usage first, and do not weaken a meaningful gate to save minutes. The ratification does not weaken isolation or make the workstation a deployment authority.
