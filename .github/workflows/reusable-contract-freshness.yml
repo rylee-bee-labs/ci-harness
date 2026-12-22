@@ -29,9 +29,9 @@ name: reusable-contract-freshness
 # (exit 1). The pin itself never moves here.
 #
 # Honesty line: this template never syncs a pin. Pin movement belongs to
-# the consumer: by hand, or by a pin robot that opens a reviewed pin PR
-# (play-nice-contracts tools/pin-sync). `expect: warn` is for pull
-# requests in a repo that has such a robot: drift is reported as a
+# the consumer: an agent reads what changed and moves it, or a pin robot
+# opens a pin PR (play-nice-contracts tools/pin-sync). `expect: warn` is
+# for pull requests in a repo that has such a robot: drift is reported as a
 # warning so unrelated PRs aren't blocked, while pushes to the default
 # branch and the schedule keep `current` and stay honestly red after a
 # three-day grace for BEHIND only. The clock starts at the oldest upstream

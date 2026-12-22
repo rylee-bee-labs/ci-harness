@@ -22,7 +22,7 @@ name: reusable-uat
 # It uploads artifacts, so the caller must grant `actions: write` at the
 # calling job (or workflow) level when `upload-artifacts: true`, exactly
 # like `reusable-node`; with `upload-artifacts: false`, plain
-# `contents: read` is enough. See README "Permissions".
+# `contents: read` is enough. See "Permissions" in docs/agent-reference.md.
 #
 # Every action SHA below comes from pins/ACTIONS.md.
 #
@@ -30,7 +30,7 @@ name: reusable-uat
 #
 #   jobs:
 #     uat:
-#       uses: rylee-bee-labs/ci-harness/.github/workflows/reusable-uat.yml@main
+#       uses: rylee-bee-labs/ci-harness/.github/workflows/reusable-uat.yml@<sha>  # pinned SHA
 #       with:
 #         uat-command: "npm run uat"
 #       secrets:

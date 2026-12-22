@@ -28,10 +28,10 @@ the consumer.
 | `.github/workflows/actionlint-selfcheck.yml` | source | static lint of all workflows with checksum-pinned actionlint | rarely |
 | `.github/workflows/secret-scan-selfcheck.yml` | source | runs `reusable-secret-scan.yml` on this repo: PR commits only on `pull_request`, full history on push to main and weekly | rarely |
 | `pins/ACTIONS.md` | docs/contract | every pinned action SHA, binary sha256, toolchain default, and the bump protocol | yes, before touching any `uses:` SHA or version default |
-| `README.md` | docs | the human-first front door: what it is, "Is it running?" (one state line + `gh run list -R rylee-bee-labs/ci-harness`), "How to use it", "Where to read more". Hard cap: under 400 words | rarely; it points at this file, not the reverse |
+| `README.md` | docs | the human-first front door: what it is, "Is it running?" (one state line + `gh run list -R rylee-bee-labs/ci-harness`), "How to use it", "Where to read more". Keep it short, four sections | rarely; it points at this file, not the reverse |
 | `policy/claims.rego`, `policy/claims_test.rego`, `scripts/verify-claim.sh`, `tests/test_claim_policy_drift.py`, `docs/guides/honest-claims.md` | source | **canonical** honest-claims policy: the conftest policy, its bash mirror for commit-time hooks, and the drift test that proves the two agree on shared fixtures (indented and backslash-continued commands included), plus the author's guide. `reusable-claims-policy.yml` serves these to consumers at their pinned revision; homelab predates the template and keeps its own copies, checked by the same drift test |
 | `fixtures/*-demo/` | fixtures | minimal projects self-smoke drives (py, node, container, uat, contract) | when the matching template changes |
-| `fixtures/contract-demo/current-adoption.yaml` | fixture | CURRENT pin; re-pinned by hand when upstream contracts or schema change (no robot moves it) | only to re-pin it |
+| `fixtures/contract-demo/current-adoption.yaml` | fixture | CURRENT pin; when upstream contracts or schema change, an agent reads what changed, then moves it (no pin robot does) | only to re-pin it |
 | `fixtures/contract-demo/stale-adoption.yaml` | fixture | permanently stale pin; MUST stay red | never "fix" it |
 
 Lockfiles (`fixtures/*/uv.lock`, `package-lock.json`) are committed on purpose so
@@ -55,7 +55,7 @@ the template runs): `cd fixtures/node-demo && npm ci && npm run build && npm run
 ## Templates
 
 The full table of what a caller gets. It lives here, not in the README, because the README
-caps at four sections and under 400 words.
+stays short, with four sections.
 
 | Workflow | Shape |
 |---|---|
@@ -213,12 +213,14 @@ outputs so a caller can assert on the verdict without parsing logs. The `expect`
 - `expect: noncurrent` inverts the `current` arm's full decision, grace included, rather than
   bypassing it. It is the harness's own self-smoke inversion (see below), not a soft-fail knob.
 
-**Detection is automated; pin movement is manual.** A red freshness job means: read what
-changed upstream (verify commit + VERSION/CHANGELOG + lock diff, re-read, re-attest). Then
-re-pin `source.revision` in the consumer repo as a human-reviewed commit, or accept the lag
-knowingly. There is no sync job here, on purpose, and there never will be. One exception, outside
-this repo: in the estate's own repos, a daily robot opens the re-pin PR when a pin is only behind,
-and that PR merges on green CI.
+**Detection is automated; moving the pin is an agent's job.** When a freshness job goes red, an
+agent reads what changed upstream (verify commit + VERSION/CHANGELOG + lock diff, re-read,
+re-attest). Then it moves `source.revision` in the consumer repo, or accepts the lag knowingly.
+Until the pin moves, a contract change upstream still reads `BEHIND`.
+
+There is no sync job here, on purpose, and there never will be. One exception, outside this repo:
+in the estate's own repos, a daily robot opens the re-pin PR when a pin is only behind, and that
+PR merges on green CI.
 
 self-smoke proves both verdicts as POSITIVE assertions on every run:
 
@@ -234,8 +236,9 @@ self-smoke proves both verdicts as POSITIVE assertions on every run:
 
 The committed current-pin fixture declares `update: automatic`, so a docs-only upstream move
 leaves it CURRENT. That is the tool's equivalence rule, provable because the template's clone is
-blobless with full history. When upstream contracts or schema change, it goes red on purpose
-until it is re-pinned by hand: a human decision. No pin robot opens a PR for this fixture.
+blobless with full history. When upstream contracts or schema change, it reads `BEHIND` on
+purpose until the pin moves. An agent reads what changed, then moves it. No pin robot opens a PR
+for this fixture.
 
 ## Telemetry
 

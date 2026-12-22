@@ -1,7 +1,7 @@
 name: actionlint-selfcheck
 
-# The harness validates itself on every push and PR: every workflow file in
-# this repository — including the three workflow_call templates — is parsed
+# The harness validates itself on every push to main and every PR: every
+# workflow file here, including the eight workflow_call templates, is parsed
 # statically with actionlint (shellcheck on all `run:` bodies), at the exact
 # pinned version and sha256 recorded in pins/ACTIONS.md.
 #
