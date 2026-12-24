@@ -220,7 +220,7 @@ knowingly. Until the pin moves, a contract change upstream still reads `BEHIND`.
 
 There is no sync job here, on purpose, and there never will be. One exception, outside this repo:
 in the estate's own repos, a daily robot opens the re-pin PR when a pin is only behind, and that
-PR merges on green CI. The robot leaves a diverged pin for a person.
+PR merges on green CI.
 
 self-smoke proves both verdicts as POSITIVE assertions on every run:
 
