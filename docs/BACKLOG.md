@@ -41,7 +41,7 @@ The issue asks ci-harness to emit OpenTelemetry traces for CI/CD and to propagat
 - **Prototype:** one reusable workflow instrumented end to end. It represents the pipeline run, the task or job run, repository, ref, revision, outcome, duration and runner class, plus Project Home task correlation when a caller supplies it.
 - **Propagation:** pass W3C trace context into called reusable workflows and into any scripts the workflows launch.
 
-Next step, when this is picked up: confirm the CI/CD semantic conventions have left release-candidate before adding any telemetry vocabulary.
+Next step, when this is picked up: confirm the CI/CD semantic conventions have left release-candidate before adding any telemetry vocabulary. Decide whether to build or formally drop each of the two unfinished parts.
 
 ### #18 — Add reusable Grype vulnerability scanning beside SBOM generation
 
