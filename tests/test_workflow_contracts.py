@@ -1091,6 +1091,20 @@ class OtelHelperPinTest(unittest.TestCase):
         self.assertIn("otel_mission_id='m9'\notel_task_id='T7'\n", ctx)
 
 
+class UatLockfileTest(unittest.TestCase):
+    def test_a_trailing_slash_still_names_the_lockfile_inside_the_workspace(self) -> None:
+        """`./` came out as `/package-lock.json`, outside the workspace, where setup-node finds nothing and fails."""
+        script = step_script(read("reusable-uat.yml"), "Detect npm lockfile")
+        for workdir, want in ((".", "package-lock.json"), ("./", "package-lock.json"), ("ui/", "ui/package-lock.json")):
+            with self.subTest(workdir=workdir), tempfile.TemporaryDirectory() as d:
+                root = Path(d)
+                (root / "ui").mkdir()
+                for path in ("package-lock.json", "ui/package-lock.json"):
+                    (root / path).write_text("{}")
+                env = {"PATH": "/usr/bin:/bin", "WORKDIR": workdir, "GITHUB_OUTPUT": str(root / "out")}
+                subprocess.run(["bash", "-c", script], cwd=root, env=env, check=True)
+                self.assertIn(f"lockfile={want}\n", (root / "out").read_text())
+
 
 class TestmonPruneKeepsSiblingStores(unittest.TestCase):
     """The publish step's prune (the two `find` lines) runs for real against a temp store: two project dirs on one
