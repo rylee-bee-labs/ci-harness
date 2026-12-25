@@ -555,6 +555,7 @@ jobs:
                 if [ "${PYTEST_CHANGED_UNDER_PROJECT:-}" = 1 ]; then
                   echo "::notice::testmon selected zero tests although files changed under the project; running the full suite"
                   summary "### pytest mode: full (fallback)"$'\n\n'"testmon selected zero tests although files changed under the project, so the full suite ran."
+                  printf 'PYTEST_MODE=full\nPYTEST_MODE_REASON=testmon selected zero tests although files changed under the project\n' >> "$GITHUB_ENV"
                   run_full
                 else
                   summary "### pytest mode: affected"$'\n\n'"testmon selected zero tests and the PR changed no files."

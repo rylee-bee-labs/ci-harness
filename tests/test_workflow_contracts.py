@@ -776,10 +776,11 @@ class AffectedRunTest(unittest.TestCase):
         return log.read_text(), gsum.read_text(), publish, root
 
     def test_zero_selected_with_changed_files_runs_full(self) -> None:
-        log, summary, _, _ = self.run_step("affected", 5, changed="1")
+        log, summary, _, root = self.run_step("affected", 5, changed="1")
         self.assertEqual(self.proc.returncode, 0, self.proc.stderr)
         self.assertIn("zero tests", summary)
         self.assertEqual(log.count("pytest --junit-xml"), 1)  # the full re-run is plain pytest
+        self.assertIn("PYTEST_MODE=full\nPYTEST_MODE_REASON=testmon selected zero", (root / "genv").read_text())
 
     def test_zero_selected_without_package_changes_is_reported_not_failed(self) -> None:
         log, summary, _, _ = self.run_step("affected", 5, changed="")
