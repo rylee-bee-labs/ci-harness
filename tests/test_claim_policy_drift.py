@@ -223,7 +223,7 @@ def test_a_claim_at_the_top_of_a_long_text_is_still_denied():
 
 
 @needs_conftest
-def test_rego_policy_file_compiles(tmp_path):
+def test_rego_policy_file_compiles():
     """A policy that fails to compile makes conftest exit 1 on EVERY input.
 
     That reads as a universal denial rather than an error, so a syntax error
