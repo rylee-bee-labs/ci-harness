@@ -217,6 +217,11 @@ def test_bash_and_rego_agree_on_continued_and_indented_evidence(text, expected, 
     )
 
 
+def test_a_claim_at_the_top_of_a_long_text_is_still_denied():
+    """`printf | grep -q` under pipefail: grep left at its match, printf died of SIGPIPE, and the claim passed."""
+    assert _bash_verdict("30 tests pass\n" + "plain prose line\n" * 6000) == "deny"
+
+
 @needs_conftest
 def test_rego_policy_file_compiles(tmp_path):
     """A policy that fails to compile makes conftest exit 1 on EVERY input.
