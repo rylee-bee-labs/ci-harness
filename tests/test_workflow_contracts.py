@@ -1058,6 +1058,15 @@ class OtelHelperPinTest(unittest.TestCase):
         for pin in pins:
             self.assertEqual(pin, digest)
 
+    def test_every_step_that_sends_a_span_is_given_the_endpoint(self) -> None:
+        """A step's `env:` ends with the step: the context step's copy never reached the one that sends."""
+        for path in TEMPLATES:
+            senders = [s for s in path.read_text().split("\n      - ")[1:] if "ci-emit --env-file" in s]
+            self.assertTrue(senders, path.name)
+            for step in senders:
+                for var in ("OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"):
+                    self.assertIn(f"          {var}: ${{{{ vars.{var} }}}}\n", step, path.name)
+
 
 
 class TestmonPruneKeepsSiblingStores(unittest.TestCase):
