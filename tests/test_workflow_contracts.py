@@ -1067,6 +1067,29 @@ class OtelHelperPinTest(unittest.TestCase):
                 for var in ("OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"):
                     self.assertIn(f"          {var}: ${{{{ vars.{var} }}}}\n", step, path.name)
 
+    def test_the_reporter_ignores_a_git_tree_an_earlier_job_left(self) -> None:
+        """It has no checkout, so a `.git` in a reused self-hosted workspace is another run's commit."""
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        root = Path(d.name)
+        for name in ("work", "tmp", "bin"):
+            (root / name).mkdir()
+        git(root / "work", "init", "-q")
+        git(root / "work", "commit", "-q", "--allow-empty", "-m", "old\n\nEstate-Task: old/stale")
+        helper = WF.parent.parent / "scripts" / "otel-span.sh"
+        for name, body in (("curl", f'cp "{helper}" "$OTELSPAN_HELPER"'), ("gh", "printf 'new\\n\\nEstate-Task: m9/T7\\n'")):
+            (root / "bin" / name).write_text(f"#!/bin/bash\n{body}\n")
+            (root / "bin" / name).chmod(0o755)
+        env = {"PATH": f"{root / 'bin'}:/usr/bin:/bin", "HOME": str(root), "RUNNER_TEMP": str(root / "tmp"),
+               "GITHUB_WORKSPACE": str(root / "work"), "GITHUB_REPOSITORY": "o/r", "GH_TOKEN": "t",
+               "OTELSPAN_HELPER_URL": "stub", "OTELSPAN_HELPER_SHA256": hashlib.sha256(helper.read_bytes()).hexdigest(),
+               "OTELSPAN_HELPER": str(root / "tmp" / "otel-span.sh"), "OTELSPAN_ENV_FILE": str(root / "tmp" / "ctx"),
+               "OTELSPAN_HEAD_REVISION": "d" * 40}
+        script = step_script(read("reusable-project-home.yml"), "OpenTelemetry context")
+        subprocess.run(["bash", "-e", "-c", script], cwd=root / "work", env=env, check=True, capture_output=True)
+        ctx = (root / "tmp" / "ctx").read_text()
+        self.assertIn("otel_mission_id='m9'\notel_task_id='T7'\n", ctx)
+
 
 
 class TestmonPruneKeepsSiblingStores(unittest.TestCase):

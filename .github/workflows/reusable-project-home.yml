@@ -186,7 +186,9 @@ jobs:
           # one trailer would put telemetry ahead of the work it observes.
           if curl -fsSL --max-time 15 "$OTELSPAN_HELPER_URL" -o "$OTELSPAN_HELPER" \
             && echo "$OTELSPAN_HELPER_SHA256  $OTELSPAN_HELPER" | sha256sum -c -; then
-            bash "$OTELSPAN_HELPER" context --env-file "$OTELSPAN_ENV_FILE" || true
+            # A reused workspace may hold an earlier job's .git: another run's commit, so look away from it.
+            OTELSPAN_READ_GIT=0 GITHUB_WORKSPACE="$RUNNER_TEMP" \
+              bash "$OTELSPAN_HELPER" context --env-file "$OTELSPAN_ENV_FILE" || true
           else
             echo "::notice::otel: span helper unavailable or failed its sha256 check; telemetry stays off for this job"
             rm -f "$OTELSPAN_HELPER"
