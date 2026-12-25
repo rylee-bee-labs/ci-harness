@@ -197,7 +197,7 @@ jobs:
           present=false
           path=""
           cache=""
-          WORKDIR="${WORKDIR%/}"
+          WORKDIR="$(dirname -- "${WORKDIR:-.}/.")"  # without the slashes at its end
           if [ -f "$WORKDIR/package-lock.json" ]; then
             path="$WORKDIR/package-lock.json"
           elif [ -f "$WORKDIR/npm-shrinkwrap.json" ]; then
