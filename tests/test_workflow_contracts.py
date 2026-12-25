@@ -1241,6 +1241,31 @@ class ClaimsTemplateTest(unittest.TestCase):
         guard = names.index("Check the caller's pin matches policy-revision")
         self.assertLess(guard, names.index("Fetch the canonical policy at that revision"))
 
+    def test_the_drift_step_compares_the_callers_mirror_with_the_canonical_policy(self) -> None:
+        """A caller has no policy/claims.rego of its own, and may keep its mirror anywhere. Stand-ins for pip and
+        pytest load the real drift test and print the two files it would compare."""
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        root = Path(d.name)
+        (root / "pip.py").write_text("")
+        (root / "pytest.py").write_text(
+            "import runpy, sys\nfrom types import SimpleNamespace\n"
+            "mark = SimpleNamespace(skipif=lambda *a, **k: lambda f: f, parametrize=lambda *a, **k: lambda f: f)\n"
+            "param = lambda *a, **k: a\n"
+            "if __name__ == '__main__':\n"
+            "    drift = runpy.run_path(sys.argv[1])\n"
+            "    print(drift['VERIFY_CLAIM'], drift['CLAIMS_REGO'])\n")
+        caller = root / "caller"
+        (caller / "bin").mkdir(parents=True)
+        (caller / "bin" / "claims.sh").write_text("")
+        harness = WF.parent.parent
+        env = {"PATH": "/usr/bin:/bin", "PYTHONPATH": str(root), "GITHUB_WORKSPACE": str(caller),
+               "HARNESS_SRC": str(harness), "MIRROR_PATH": "bin/claims.sh", "PYTHONDONTWRITEBYTECODE": "1"}
+        script = step_script(self.template, "Drift -- repo mirror must match the canonical policy")
+        run = subprocess.run(["bash", "-e", "-c", script], cwd=caller, env=env, capture_output=True, text=True)
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertIn(f"{caller.resolve() / 'bin' / 'claims.sh'} {harness / 'policy' / 'claims.rego'}\n", run.stdout)
+
     # ---- #61: judge the PR body as it is now, not as the event captured it ----
 
     def run_gate(self, payload_body: str | None, api: tuple[int, str] | None, *, real_conftest: bool = False,

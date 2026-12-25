@@ -15,7 +15,8 @@ Two roots, because this file serves two callers:
   * ci-harness itself, and any consumer that vendored the files -- default.
   * A consuming repo, via the reusable-claims-policy template. That job checks
     out ci-harness into a side directory and runs this file with
-    CLAIMS_REPO_ROOT pointing at the CONSUMER's tree, so the comparison is
+    CLAIMS_REPO_ROOT pointing at the CONSUMER's tree, CLAIMS_MIRROR_PATH at its
+    mirror and CLAIMS_REGO_PATH at the side checkout, so the comparison is
     between the canonical policy and the mirror the consumer actually ships.
 
 conftest is required. It is installed by the `[pr-claims-verified]` CI job; the
@@ -34,7 +35,7 @@ import pytest
 REPO = Path(
     os.environ.get("CLAIMS_REPO_ROOT", Path(__file__).resolve().parents[1])
 ).resolve()
-VERIFY_CLAIM = REPO / "scripts" / "verify-claim.sh"
+VERIFY_CLAIM = REPO / os.environ.get("CLAIMS_MIRROR_PATH", "scripts/verify-claim.sh")
 CLAIMS_REGO = Path(
     os.environ.get("CLAIMS_REGO_PATH", REPO / "policy" / "claims.rego")
 )
