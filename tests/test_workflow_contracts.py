@@ -776,10 +776,11 @@ class AffectedRunTest(unittest.TestCase):
         return log.read_text(), gsum.read_text(), publish, root
 
     def test_zero_selected_with_changed_files_runs_full(self) -> None:
-        log, summary, _, _ = self.run_step("affected", 5, changed="1")
+        log, summary, _, root = self.run_step("affected", 5, changed="1")
         self.assertEqual(self.proc.returncode, 0, self.proc.stderr)
         self.assertIn("zero tests", summary)
         self.assertEqual(log.count("pytest --junit-xml"), 1)  # the full re-run is plain pytest
+        self.assertIn("PYTEST_MODE=full\nPYTEST_MODE_REASON=testmon selected zero", (root / "genv").read_text())
 
     def test_zero_selected_without_package_changes_is_reported_not_failed(self) -> None:
         log, summary, _, _ = self.run_step("affected", 5, changed="")
@@ -1058,6 +1059,53 @@ class OtelHelperPinTest(unittest.TestCase):
         for pin in pins:
             self.assertEqual(pin, digest)
 
+    def test_every_step_that_sends_a_span_is_given_the_endpoint(self) -> None:
+        """A step's `env:` ends with the step: the context step's copy never reached the one that sends."""
+        for path in TEMPLATES:
+            senders = [s for s in path.read_text().split("\n      - ")[1:] if "ci-emit --env-file" in s]
+            self.assertTrue(senders, path.name)
+            for step in senders:
+                for var in ("OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"):
+                    self.assertIn(f"          {var}: ${{{{ vars.{var} }}}}\n", step, path.name)
+
+    def test_the_reporter_ignores_a_git_tree_an_earlier_job_left(self) -> None:
+        """It has no checkout, so a `.git` in a reused self-hosted workspace is another run's commit."""
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        root = Path(d.name)
+        for name in ("work", "tmp", "bin"):
+            (root / name).mkdir()
+        git(root / "work", "init", "-q")
+        git(root / "work", "commit", "-q", "--allow-empty", "-m", "old\n\nEstate-Task: old/stale")
+        helper = WF.parent.parent / "scripts" / "otel-span.sh"
+        for name, body in (("curl", f'cp "{helper}" "$OTELSPAN_HELPER"'), ("gh", "printf 'new\\n\\nEstate-Task: m9/T7\\n'")):
+            (root / "bin" / name).write_text(f"#!/bin/bash\n{body}\n")
+            (root / "bin" / name).chmod(0o755)
+        env = {"PATH": f"{root / 'bin'}:/usr/bin:/bin", "HOME": str(root), "RUNNER_TEMP": str(root / "tmp"),
+               "GITHUB_WORKSPACE": str(root / "work"), "GITHUB_REPOSITORY": "o/r", "GH_TOKEN": "t",
+               "OTELSPAN_HELPER_URL": "stub", "OTELSPAN_HELPER_SHA256": hashlib.sha256(helper.read_bytes()).hexdigest(),
+               "OTELSPAN_HELPER": str(root / "tmp" / "otel-span.sh"), "OTELSPAN_ENV_FILE": str(root / "tmp" / "ctx"),
+               "OTELSPAN_HEAD_REVISION": "d" * 40}
+        script = step_script(read("reusable-project-home.yml"), "OpenTelemetry context")
+        subprocess.run(["bash", "-e", "-c", script], cwd=root / "work", env=env, check=True, capture_output=True)
+        ctx = (root / "tmp" / "ctx").read_text()
+        self.assertIn("otel_mission_id='m9'\notel_task_id='T7'\n", ctx)
+
+
+class UatLockfileTest(unittest.TestCase):
+    def test_a_trailing_slash_still_names_the_lockfile_inside_the_workspace(self) -> None:
+        """`./` came out as `/package-lock.json`, outside the workspace, where setup-node finds nothing and fails."""
+        script = step_script(read("reusable-uat.yml"), "Detect npm lockfile")
+        for workdir, want in ((".", "package-lock.json"), ("./", "package-lock.json"), ("ui/", "ui/package-lock.json"),
+                              (".//", "package-lock.json"), ("ui//", "ui/package-lock.json"), ("", "package-lock.json")):
+            with self.subTest(workdir=workdir), tempfile.TemporaryDirectory() as d:
+                root = Path(d)
+                (root / "ui").mkdir()
+                for path in ("package-lock.json", "ui/package-lock.json"):
+                    (root / path).write_text("{}")
+                env = {"PATH": "/usr/bin:/bin", "WORKDIR": workdir, "GITHUB_OUTPUT": str(root / "out")}
+                subprocess.run(["bash", "-c", script], cwd=root, env=env, check=True)
+                self.assertIn(f"lockfile={want}\n", (root / "out").read_text())
 
 
 class TestmonPruneKeepsSiblingStores(unittest.TestCase):
@@ -1208,6 +1256,31 @@ class ClaimsTemplateTest(unittest.TestCase):
         names = re.findall(r"^      - name: (.*)$", self.template, re.M)
         guard = names.index("Check the caller's pin matches policy-revision")
         self.assertLess(guard, names.index("Fetch the canonical policy at that revision"))
+
+    def test_the_drift_step_compares_the_callers_mirror_with_the_canonical_policy(self) -> None:
+        """A caller has no policy/claims.rego of its own, and may keep its mirror anywhere. Stand-ins for pip and
+        pytest load the real drift test and print the two files it would compare."""
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        root = Path(d.name)
+        (root / "pip.py").write_text("")
+        (root / "pytest.py").write_text(
+            "import runpy, sys\nfrom types import SimpleNamespace\n"
+            "mark = SimpleNamespace(skipif=lambda *a, **k: lambda f: f, parametrize=lambda *a, **k: lambda f: f)\n"
+            "param = lambda *a, **k: a\n"
+            "if __name__ == '__main__':\n"
+            "    drift = runpy.run_path(sys.argv[1])\n"
+            "    print(drift['VERIFY_CLAIM'], drift['CLAIMS_REGO'])\n")
+        caller = root / "caller"
+        (caller / "bin").mkdir(parents=True)
+        (caller / "bin" / "claims.sh").write_text("")
+        harness = WF.parent.parent
+        env = {"PATH": "/usr/bin:/bin", "PYTHONPATH": str(root), "GITHUB_WORKSPACE": str(caller),
+               "HARNESS_SRC": str(harness), "MIRROR_PATH": "bin/claims.sh", "PYTHONDONTWRITEBYTECODE": "1"}
+        script = step_script(self.template, "Drift -- repo mirror must match the canonical policy")
+        run = subprocess.run(["bash", "-e", "-c", script], cwd=caller, env=env, capture_output=True, text=True)
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertIn(f"{caller.resolve() / 'bin' / 'claims.sh'} {harness / 'policy' / 'claims.rego'}\n", run.stdout)
 
     # ---- #61: judge the PR body as it is now, not as the event captured it ----
 

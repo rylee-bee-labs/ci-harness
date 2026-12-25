@@ -84,11 +84,11 @@ has_soft=0
 # grep exits 0 on match, 1 on no-match; under `set -e` we guard with `|| true`.
 for rx in "$strong_count_re" "$strong_pf_re" "$strong_nopass_re" \
           "$strong_allclear_re" "$strong_recently_re"; do
-  if printf '%s' "$text" | grep -Eiq "$rx"; then
+  if grep -Eiq "$rx" < <(printf '%s\n' "$text"); then
     has_strong=1
   fi
 done
-if printf '%s' "$text" | grep -Eiq "$soft_re"; then
+if grep -Eiq "$soft_re" < <(printf '%s\n' "$text"); then
   has_soft=1
 fi
 

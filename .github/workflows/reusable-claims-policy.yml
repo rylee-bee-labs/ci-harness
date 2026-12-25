@@ -503,6 +503,8 @@ jobs:
           # that quietly does nothing is worse than no check.
           python3 -m pip install --quiet --disable-pip-version-check pytest
           CLAIMS_REPO_ROOT="$GITHUB_WORKSPACE" \
+          CLAIMS_MIRROR_PATH="$MIRROR_PATH" \
+          CLAIMS_REGO_PATH="$HARNESS_SRC/policy/claims.rego" \
             python3 -m pytest "$HARNESS_SRC/tests/test_claim_policy_drift.py" -v
 
       # `if: always()` because the job may have failed, and the span has to carry
@@ -514,6 +516,8 @@ jobs:
         continue-on-error: true
         shell: bash
         env:
+          OTEL_EXPORTER_OTLP_ENDPOINT: ${{ vars.OTEL_EXPORTER_OTLP_ENDPOINT }}
+          OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ${{ vars.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT }}
           OTELSPAN_HELPER: ${{ runner.temp }}/otel-span.sh
           OTELSPAN_ENV_FILE: ${{ runner.temp }}/otel-ctx.env
           OTELSPAN_RESULT: ${{ job.status }}

@@ -15,7 +15,8 @@ Two roots, because this file serves two callers:
   * ci-harness itself, and any consumer that vendored the files -- default.
   * A consuming repo, via the reusable-claims-policy template. That job checks
     out ci-harness into a side directory and runs this file with
-    CLAIMS_REPO_ROOT pointing at the CONSUMER's tree, so the comparison is
+    CLAIMS_REPO_ROOT pointing at the CONSUMER's tree, CLAIMS_MIRROR_PATH at its
+    mirror and CLAIMS_REGO_PATH at the side checkout, so the comparison is
     between the canonical policy and the mirror the consumer actually ships.
 
 conftest is required. It is installed by the `[pr-claims-verified]` CI job; the
@@ -34,7 +35,7 @@ import pytest
 REPO = Path(
     os.environ.get("CLAIMS_REPO_ROOT", Path(__file__).resolve().parents[1])
 ).resolve()
-VERIFY_CLAIM = REPO / "scripts" / "verify-claim.sh"
+VERIFY_CLAIM = REPO / (os.environ.get("CLAIMS_MIRROR_PATH") or "scripts/verify-claim.sh")
 CLAIMS_REGO = Path(
     os.environ.get("CLAIMS_REGO_PATH", REPO / "policy" / "claims.rego")
 )
@@ -216,8 +217,36 @@ def test_bash_and_rego_agree_on_continued_and_indented_evidence(text, expected, 
     )
 
 
+# 1.7 MB with the claim on top. A pipe holds 64 KiB and grep reads one buffer before it stops at the match, so a
+# writer on a pipe can never be done by then: the old script failed on this every time, not only on a slow day.
+LONG_CLAIM = "30 tests pass\n" + "plain prose line\n" * 100_000
+
+
+def _verdict_from_stdin(before=""):
+    """The text comes in on stdin: it is too long for an argument."""
+    return subprocess.run(
+        ["bash", "-c", before + 'exec "$0" -', str(VERIFY_CLAIM)],
+        input=LONG_CLAIM,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_a_claim_at_the_top_of_a_long_text_is_still_denied():
+    """`printf | grep -q` under pipefail: grep left at its match, printf died of SIGPIPE, and the claim passed."""
+    result = _verdict_from_stdin()
+    assert result.returncode == 2, result.stderr
+
+
+def test_a_long_claim_is_still_denied_when_no_temp_file_can_be_written():
+    """A here-string over 64 KiB needs a temp file. Without one grep never ran, and the claim passed."""
+    result = _verdict_from_stdin('trap "" XFSZ; ulimit -f 0; ')
+    assert result.returncode == 2, result.stderr
+
+
 @needs_conftest
-def test_rego_policy_file_compiles(tmp_path):
+def test_rego_policy_file_compiles():
     """A policy that fails to compile makes conftest exit 1 on EVERY input.
 
     That reads as a universal denial rather than an error, so a syntax error

@@ -197,6 +197,7 @@ jobs:
           present=false
           path=""
           cache=""
+          WORKDIR="$(dirname -- "${WORKDIR:-.}/.")"  # without the slashes at its end
           if [ -f "$WORKDIR/package-lock.json" ]; then
             path="$WORKDIR/package-lock.json"
           elif [ -f "$WORKDIR/npm-shrinkwrap.json" ]; then
@@ -252,6 +253,8 @@ jobs:
         continue-on-error: true
         shell: bash
         env:
+          OTEL_EXPORTER_OTLP_ENDPOINT: ${{ vars.OTEL_EXPORTER_OTLP_ENDPOINT }}
+          OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ${{ vars.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT }}
           OTELSPAN_HELPER: ${{ runner.temp }}/otel-span.sh
           OTELSPAN_ENV_FILE: ${{ runner.temp }}/otel-ctx.env
           OTELSPAN_RESULT: ${{ job.status }}
