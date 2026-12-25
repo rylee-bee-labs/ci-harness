@@ -222,6 +222,18 @@ def test_a_claim_at_the_top_of_a_long_text_is_still_denied():
     assert _bash_verdict("30 tests pass\n" + "plain prose line\n" * 6000) == "deny"
 
 
+def test_a_long_claim_is_still_denied_when_no_temp_file_can_be_written():
+    """A here-string over 64 KiB needs a temp file. Without one grep never ran, and the claim passed."""
+    result = subprocess.run(
+        ["bash", "-c", 'trap "" XFSZ; ulimit -f 0; exec "$0" -', str(VERIFY_CLAIM)],
+        input="30 tests pass\n" + "plain prose line\n" * 6000,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 2, result.stderr
+
+
 @needs_conftest
 def test_rego_policy_file_compiles():
     """A policy that fails to compile makes conftest exit 1 on EVERY input.
