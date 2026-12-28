@@ -1,11 +1,19 @@
 {
+  "attribution": {
+    "commit": ""
+  },
   "permissions": {
     "deny": [
       "Read(.env)",
       "Read(.env.*)",
+      "Edit(.env)",
+      "Edit(.env.*)",
+      "Write(.env)",
+      "Write(.env.*)",
       "Read(node_modules/**)",
       "Read(.venv/**)",
-      "Read(**/data/content.db)"
+      "Edit(fixtures/contract-demo/stale-adoption.yaml)",
+      "Write(fixtures/contract-demo/stale-adoption.yaml)"
     ]
   }
 }

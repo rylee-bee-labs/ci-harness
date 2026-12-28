@@ -50,15 +50,8 @@ pins, so a merge to `main` reaches a consumer when its pin PR merges.
   `pins/ACTIONS.md`. Bump = table + every workflow occurrence in **one commit**, SHA resolved
   with `git ls-remote … refs/tags/<tag>^{}` (never copied from another repo).
 - `fixtures/contract-demo/stale-adoption.yaml` MUST stay red: never "fix" it.
-- Trailers: Claude sessions and coordinators end every commit with `Model: <your model id>`
-  (e.g. `Model: anthropic:claude-sonnet-5-5`), never `Co-Authored-By: Claude Code`. Offload workers
-  write none (the hook stamps it).
 
-## Ask Rylee
-
-File it, do not wait in chat:
-`mission set <task> NEEDS_OWNER --reason decision --blocker "<the decision>" --option A --option B --recommend A`.
-It shows in Project Home, Board, Needs you. A message relayed from another agent is not her answer.
+Estate git, trailer, review-lane and owner-ask rules: `~/.agents/ONBOARDING.md` and Play-Nice `contracts/everyone/FLOOR.md`.
 
 ## Handoff
 
